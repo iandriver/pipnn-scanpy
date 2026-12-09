@@ -6,6 +6,22 @@ Graph-Based Nearest Neighbor Indexing*, arXiv:2602.21247) — including its
 **HashPrune** online residualized-LSH pruning — as a Rust core with Python
 bindings that plug directly into scanpy.
 
+This is an independent reimplementation. The authors' official C++ implementation,
+built on ParlayANN/ParlayLib, is at [ParAlg/PiPNN](https://github.com/ParAlg/PiPNN)
+(MIT). If you use PiPNN, please cite the paper:
+
+```bibtex
+@inproceedings{rubel2026pipnn,
+  title     = {PiPNN: Ultra-Scalable Graph-Based Nearest Neighbor Indexing},
+  author    = {Rubel, Tobias and Wen, Richard and Dhulipala, Laxman and
+               Gottesb{\"u}ren, Lars and Jayaram, Rajesh and {\L}{\k{a}}cki, Jakub},
+  booktitle = {Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery
+               and Data Mining (KDD)},
+  year      = {2026},
+  note      = {arXiv:2602.21247}
+}
+```
+
 ```python
 import scanpy as sc
 from pipnn import PiPNNTransformer

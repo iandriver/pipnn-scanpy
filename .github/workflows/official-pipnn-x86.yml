@@ -1,0 +1,111 @@
+name: Official PiPNN cross-check (x86)
+
+# Builds the authors' official C++ PiPNN (ParAlg/PiPNN, on ParlayANN) and this
+# repo's Rust PiPNN on the same x86_64 runner, then runs
+# bench/bench_official_pipnn.py: same data, same queries, same exact ground
+# truth, build time + recall-vs-QPS. The official code uses AVX2 intrinsics, so
+# it cannot run on the arm64 dev machine.
+#
+# Manual: Actions tab -> this workflow -> Run, or `gh workflow run`. Also runs on
+# pushes to the `official-pipnn-compare` branch, so it can be exercised before
+# the file reaches the default branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "sift (held-out queries, recall@10) or synth50 (self-queries, recall@15)"
+        type: choice
+        options: [sift, synth50]
+        default: sift
+      n_sub:
+        description: "sift: subsample base (0 = full 1M); synth50: base size"
+        type: string
+        default: "0"
+      alpha:
+        description: "RobustPrune alpha (both implementations use 1.2 by default)"
+        type: string
+        default: "1.2"
+  push:
+    branches: [official-pipnn-compare]
+    paths:
+      - .github/workflows/official-pipnn-x86.yml
+      - bench/bench_official_pipnn.py
+
+env:
+  # Pinned so a re-run measures the same official code.
+  OFFICIAL_SHA: 443a328dc71a3b7be753d52ca2b3c9a4ba77f3fd
+
+jobs:
+  crosscheck:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ github.event_name == 'push'
+          && fromJSON('[{"dataset":"sift","n_sub":"0","alpha":"1.2"},{"dataset":"synth50","n_sub":"200000","alpha":"1.2"}]')
+          || fromJSON(format('[{{"dataset":"{0}","n_sub":"{1}","alpha":"{2}"}}]', inputs.dataset, inputs.n_sub, inputs.alpha)) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner CPU
+        run: |
+          nproc; free -g | head -2
+          grep -m1 -o 'model name.*' /proc/cpuinfo || true
+          echo "avx2: $(grep -c avx2 /proc/cpuinfo || true)  avx512f: $(grep -c avx512f /proc/cpuinfo || true)"
+
+      - name: Build official PiPNN
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev libabsl-dev libhwy-dev pkg-config
+          git clone -q https://github.com/ParAlg/PiPNN.git /tmp/official
+          cd /tmp/official
+          git checkout -q "$OFFICIAL_SHA"
+          git submodule update --init parlaylib
+          cd algorithms/PipNN
+          # shellcheck disable=SC2046  # pkg-config output must word-split into flags
+          # Flags follow the repo's CMake build: C++17, -O3 -march=native
+          # -ffast-math, ParlayLib's default scheduler, float data + Euclidean.
+          g++ -O3 -march=native -ffast-math -mcx16 -std=c++17 -DNDEBUG -DSTATS -pthread \
+            -DUSE_DATATYPE_FLOAT_T -DUSE_DISTANCE_EUCLIDEAN \
+            -I ../bench -I ../../parlaylib/include -I /usr/include/eigen3 \
+            -include neighbors.h ../bench/neighborsTime.C \
+            -o /tmp/neighbors-pipnn \
+            $(pkg-config --libs absl_synchronization absl_flat_hash_set absl_hash libhwy libhwy-contrib) -ldl
+          /tmp/neighbors-pipnn 2>&1 | head -3 || true
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache dataset
+        uses: actions/cache@v4
+        with:
+          path: bench/data/*.hdf5
+          key: ann-data-sift
+
+      - name: Build this repo's extension
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          python -m pip install -q --upgrade pip maturin
+          pip install -q numpy scipy scikit-learn matplotlib h5py
+          maturin develop --release
+
+      - name: Cross-check
+        run: |
+          . .venv/bin/activate
+          python -u bench/bench_official_pipnn.py --official /tmp/neighbors-pipnn \
+            --dataset "${{ matrix.dataset }}" --n-sub "${{ matrix.n_sub }}" --alpha "${{ matrix.alpha }}"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-pipnn-${{ matrix.dataset }}
+          if-no-files-found: warn
+          path: |
+            bench/official_pipnn_${{ matrix.dataset }}.json
+            bench/official_pipnn_${{ matrix.dataset }}.png
+            bench/official_pipnn_${{ matrix.dataset }}.log

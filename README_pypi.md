@@ -9,7 +9,8 @@ graph quickly at recall close to exact, and scales to tens of millions of cells.
 > Independent implementation of the PiPNN algorithm. Please cite the paper:
 > Tobias Rubel, Richard Wen, Laxman Dhulipala, Lars Gottesbüren, Rajesh Jayaram,
 > Jakub Łącki. *PiPNN: Ultra-Scalable Graph-Based Nearest Neighbor Indexing.*
-> [arXiv:2602.21247](https://arxiv.org/abs/2602.21247)
+> [arXiv:2602.21247](https://arxiv.org/abs/2602.21247) (KDD 2026). The authors'
+> official C++ implementation is [ParAlg/PiPNN](https://github.com/ParAlg/PiPNN).
 
 ## Install
 
