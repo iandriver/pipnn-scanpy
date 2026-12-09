@@ -426,6 +426,62 @@ it too. (At this 200k/2-core-runner scale the build gap is ~1.7×; at SIFT-1M on
 cores it was ~8× — the build advantage grows with `n`.) Net unchanged: PiPNN owns
 build-often/read-once; pyglass and FAISS own serve-many-queries, with pyglass fastest.
 
+### Cross-check against the official C++ PiPNN (x86 CI)
+
+The authors' implementation ([ParAlg/PiPNN](https://github.com/ParAlg/PiPNN),
+C++ on ParlayANN) needs AVX2, so the manual
+[`official-pipnn-x86`](.github/workflows/official-pipnn-x86.yml) workflow builds
+it at a pinned commit with the flags from its own CMake build (release-mode
+abseil 20250512 and highway 1.4.0 built from source, `-O3 -march=native`). It then
+runs [`bench/bench_official_pipnn.py`](bench/bench_official_pipnn.py) on the same
+runner, with the same base vectors, queries and exact ground truth. Both use max
+degree 64 and α = 1.2. The official side is run with the paper's defaults
+(multi-level fanout 10×3, leaves ≤ 1024, bi-directed 2-NN leaves) and with fanout
+10. Each implementation uses its own beam search; recall is scored identically.
+Runner: 4 vCPUs (AMD EPYC 9V45 for SIFT, 9V74 for Tahoe).
+
+**SIFT-1M** (1M × 128, 10k held-out queries, recall@10):
+
+| | build | q/s @ 0.95 | q/s @ 0.99 | q/s @ 0.995 |
+|---|---|---|---|---|
+| official, paper fanout (10×3) | 24.6s | 33,410 | 16,900 | 11,800 |
+| official, fanout 10 | **8.6s** | 27,950 | 11,630 | 7,780 |
+| this repo, runs=1 | 26.3s | 6,792 | 1,954 | 1,023 |
+| this repo, runs=3 | 57.1s | 6,402 | 2,132 | 2,132 |
+
+**Real cells: Tahoe-100M**, 200k cells, scanpy-style PCA(50), 10k cells as
+queries, recall@15 (self-inclusive):
+
+| | build | q/s @ 0.99 | q/s @ 0.995 | q/s @ 0.999 |
+|---|---|---|---|---|
+| official, paper fanout (10×3) | 7.8s | 56,110 | 48,630 | 30,470 |
+| official, fanout 10 | **2.3s** | 42,900 | 37,730 | 21,590 |
+| this repo, runs=1 | 6.4s | 27,287 | 20,389 | 8,792 |
+| this repo, runs=3 | 15.0s | 13,404 | 13,404 | 13,404 |
+
+![Official C++ PiPNN vs this implementation on SIFT-1M](bench/official_pipnn_sift.png)
+
+What this shows:
+- **The official implementation is faster on both sides.** At the paper's settings
+  its build matches ours (24.6s vs 26.3s on SIFT-1M). At fanout 10 it builds 3×
+  faster than ours and still answers queries faster.
+- **The bigger gap is query throughput:** 2× at recall 0.99 on real cells, 5–9×
+  on SIFT. Both reach the same top recall (≈0.999 on SIFT, 1.0 on cells), so
+  graph quality is comparable. The difference is the search loop.
+- **On real cells the official graph is fully connected** (one component, every
+  node reachable from its fixed start node). On an earlier synthetic test of 40
+  widely separated Gaussian clusters it split into 9 components and capped at
+  0.42 recall, while this repo's pivot-seeded search reached 1.0. That dataset
+  was dropped as unrepresentative.
+- **Build abseil yourself.** Ubuntu's `libabsl` (20220623) runs `absl::Mutex`
+  deadlock detection. Linked against it, the official build spent ~46% of its
+  time in `absl::GraphCycles` and took 819–1157s on SIFT-1M instead of 24.6s.
+
+This compares index build and external queries, not the scanpy self-kNN graph
+(`self_knn_graph`), which warm-starts each point's search from its build-time
+candidates rather than routing from pivots.
+Results: `bench/official_pipnn_{sift,tahoe}.{json,png}`.
+
 ### Real-data scale-out: Tahoe-100M (1M–10M cells)
 
 The synthetic sweeps above use Gaussian clusters; this one uses **real cells** from

@@ -256,21 +256,23 @@ def plot(res, path):
 
     fig, ax = plt.subplots(1, 2, figsize=(13, 4.8), gridspec_kw={"width_ratios": [2, 1]})
     ocols = ["#e76f51", "#f4a261", "#b5651d", "#8d3b20"]
-    series = [(f"official C++ [{o['name']}]", o, "s-", ocols[i % 4])
+    series = [(f"official C++\n[{o['name']}]", o, "s-", ocols[i % 4])
               for i, o in enumerate(res["official"])]
     cols = ["#2a9d8f", "#1d7268", "#155d55"]
     for i, o in enumerate(res["ours"]):
-        series.append((f"this repo (runs={o['runs']})", o, "o-", cols[i % 3]))
+        series.append((f"this repo\n(runs={o['runs']})", o, "o-", cols[i % 3]))
     for name, s, mk, col in series:
         f = pareto(s["points"])
-        ax[0].plot([p["recall"] for p in f], [p["qps"] for p in f], mk, color=col, label=name)
+        ax[0].plot([p["recall"] for p in f], [p["qps"] for p in f], mk, color=col,
+                   label=name.replace("\n", " "))
     ax[0].set_yscale("log")
+    ax[0].set_xlim(0.85, 1.002)  # the high-recall end is what a k-NN graph needs
     ax[0].set_xlabel(f"recall@{res['k']} (vs exact)")
     ax[0].set_ylabel("queries / sec (log)")
     ax[0].set_title("Query throughput (Pareto front of each sweep)")
     ax[0].grid(True, which="both", alpha=0.3)
     ax[0].legend()
-    names = [s[0].replace(" (", "\n(") for s in series]
+    names = [s[0] for s in series]
     bars = ax[1].bar(names, [s[1]["build_s"] for s in series],
                      color=[s[3] for s in series])
     ax[1].bar_label(bars, fmt="%.1fs", padding=3)
