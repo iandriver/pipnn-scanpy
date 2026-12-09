@@ -16,10 +16,10 @@ on:
       dataset:
         description: "sift (held-out queries, recall@10) or synth50 (self-queries, recall@15)"
         type: choice
-        options: [sift, synth50]
+        options: [sift, synth50, tahoe]
         default: sift
       n_sub:
-        description: "sift: subsample base (0 = full 1M); synth50: base size"
+        description: "sift: subsample base (0 = full 1M); synth50/tahoe: number of cells"
         type: string
         default: "0"
       args:
@@ -31,6 +31,7 @@ on:
     paths:
       - .github/workflows/official-pipnn-x86.yml
       - bench/bench_official_pipnn.py
+      - bench/tahoe_prep.py
 
 env:
   # Pinned so a re-run measures the same official code.
@@ -43,14 +44,14 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ github.event_name == 'push'
-          && fromJSON('[{"dataset":"sift","n_sub":"200000","args":"--profile paper --config paper --config f10:-fanout~10~-fanout_scheme~10 --config f5x2:-fanout~10~-fanout_scheme~5,2"},{"dataset":"synth50","n_sub":"200000","args":"--graph-check --config paper --config f10:-fanout~10~-fanout_scheme~10"}]')
+          && fromJSON('[{"dataset":"sift","n_sub":"0","args":"--skip-ours --profile paper --config paper --config f10:-fanout~10~-fanout_scheme~10"},{"dataset":"tahoe","n_sub":"200000","args":"--graph-check --config paper --config f10:-fanout~10~-fanout_scheme~10"}]')
           || fromJSON(format('[{{"dataset":"{0}","n_sub":"{1}","args":"{2}"}}]', inputs.dataset, inputs.n_sub, inputs.args)) }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Runner CPU
         run: |
-          nproc; free -g | head -2
+          nproc; free -g; swapon --show || true
           grep -m1 -o 'model name.*' /proc/cpuinfo || true
           echo "avx2: $(grep -c avx2 /proc/cpuinfo || true)  avx512f: $(grep -c avx512f /proc/cpuinfo || true)"
 
@@ -103,6 +104,22 @@ jobs:
           pip install -q numpy scipy scikit-learn matplotlib h5py
           maturin develop --release
 
+      # Real cells: public Tahoe-100M (Hugging Face) -> scanpy-style PCA(50).
+      - name: Cache Tahoe embedding
+        if: matrix.dataset == 'tahoe'
+        uses: actions/cache@v4
+        with:
+          path: bench/tahoe_cache/X_pca_*.npy
+          key: tahoe-pca-${{ matrix.n_sub }}
+
+      - name: Prepare Tahoe embedding
+        if: matrix.dataset == 'tahoe'
+        run: |
+          . .venv/bin/activate
+          pip install -q huggingface_hub pyarrow
+          python -u bench/tahoe_prep.py --n "${{ matrix.n_sub }}" --fit-cells "${{ matrix.n_sub }}"
+          rm -rf bench/tahoe_cache/data  # raw shards are no longer needed
+
       - name: Install perf
         if: contains(matrix.args, '--profile')
         run: |
@@ -124,8 +141,8 @@ jobs:
       - name: Profile report
         if: always() && hashFiles('bench/perf.data') != ''
         run: |
-          perf report -i bench/perf.data --stdio --no-children --sort symbol 2>/dev/null \
-            | grep -v '^#' | grep -v '^$' | head -60 | tee bench/official_pipnn_perf.txt
+          perf report -i bench/perf.data --stdio --no-children -g none --sort dso,symbol \
+            --percent-limit 0.5 2>/dev/null | grep -v '^#' | grep -v '^$' | cut -c1-200 | head -40 | tee bench/official_pipnn_perf.txt
 
       - name: Upload results
         if: always()

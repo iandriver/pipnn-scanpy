@@ -55,18 +55,31 @@ def load_sift(n_sub):
     return base, query, gt[:, :10], 10
 
 
-def load_synth50(n):
-    from bench_matched_recall import make_data
+def self_query(base, k=15, nq=10_000):
+    """Use `nq` random base points as queries (the scanpy self-kNN regime).
+    Self is the true first neighbour; both implementations are scored against
+    the same self-inclusive top-k."""
     from sklearn.neighbors import NearestNeighbors
 
-    k = 15
-    base = make_data(n)
-    qidx = np.random.default_rng(1).choice(n, 10_000, replace=False)
+    base = np.ascontiguousarray(base, dtype=np.float32)
+    qidx = np.random.default_rng(1).choice(len(base), nq, replace=False)
     query = np.ascontiguousarray(base[qidx])
-    # Self is the true first neighbour of a base point used as a query; both
-    # implementations are scored against the same self-inclusive top-k.
     _, gt = NearestNeighbors(n_neighbors=k).fit(base).kneighbors(query)
     return base, query, gt.astype(np.int64), k
+
+
+def load_synth50(n):
+    from bench_matched_recall import make_data
+
+    return self_query(make_data(n))
+
+
+def load_tahoe(n):
+    """Real cells: Tahoe-100M PCA(50) from bench/tahoe_prep.py --n <n>."""
+    path = HERE / "tahoe_cache" / f"X_pca_{n}.npy"
+    if not path.exists():
+        raise SystemExit(f"{path} missing; run: python bench/tahoe_prep.py --n {n}")
+    return self_query(np.load(path))
 
 
 def write_fbin(path, X):
@@ -123,7 +136,8 @@ def parse_config(spec):
 def run_official(binary, workdir, k, alpha, config, logpath, graph_out=None, wrapper=None):
     name, override = config
     flags = {**PAPER_FLAGS, "-alpha": str(alpha), **override}
-    args = [*(wrapper or []), str(binary),
+    timev = ["/usr/bin/time", "-v"] if sys.platform.startswith("linux") else []
+    args = [*timev, *(wrapper or []), str(binary),
             "-base_path", str(workdir / "base.fbin"),
             "-query_path", str(workdir / "query.fbin"),
             "-gt_path", str(workdir / "gt.bin"),
@@ -145,15 +159,22 @@ def run_official(binary, workdir, k, alpha, config, logpath, graph_out=None, wra
     deg = re.search(r"Graph has average degree ([\d.eE+-]+) and maximum degree (\d+)", out)
     phases = {m[1]: float(m[2]) for m in
               re.finditer(r"Parlay time: ([a-zA-Z ]+?) time: ([\d.eE+-]+)", out)}
+    mem = {}
+    for key, pat in (("max_rss_gb", r"Maximum resident set size \(kbytes\): (\d+)"),
+                     ("major_faults", r"Major \(requiring I/O\) page faults: (\d+)"),
+                     ("cpu_percent", r"Percent of CPU this job got: (\d+)%")):
+        m = re.search(pat, proc.stderr)
+        if m:
+            mem[key] = int(m[1]) / 1e6 if key == "max_rss_gb" else int(m[1])
     pts = [{"beam": int(m["Q"]), "limit": int(m["limit"]), "dlimit": int(m["dlimit"]),
             "recall": float(m["recall"]), "qps": float(m["qps"])}
            for m in SEARCH_RE.finditer(out)]
     print(f"  [{name}] build {build:.2f}s ({', '.join(f'{k} {v:.1f}s' for k, v in phases.items())}); "
-          f"avg deg {float(deg[1]):.1f}, max deg {deg[2]}; wall {wall:.1f}s; "
+          f"avg deg {float(deg[1]):.1f}, max deg {deg[2]}; wall {wall:.1f}s; {mem}; "
           f"{len(pts)} search points", flush=True)
     return {"name": name, "flags": flags, "build_s": build, "phases": phases,
             "avg_deg": float(deg[1]), "max_deg": int(deg[2]),
-            "process_wall_s": wall, "points": pts}
+            "process_wall_s": wall, "resources": mem, "points": pts}
 
 
 def graph_connectivity(path, gt):
@@ -268,9 +289,9 @@ def main():
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--official", required=True, help="path to neighbors-pipnn binary")
-    ap.add_argument("--dataset", choices=["sift", "synth50"], default="sift")
+    ap.add_argument("--dataset", choices=["sift", "synth50", "tahoe"], default="sift")
     ap.add_argument("--n-sub", type=int, default=0,
-                    help="sift: subsample base (0 = full 1M); synth50: base size")
+                    help="sift: subsample base (0 = full 1M); synth50/tahoe: number of cells")
     ap.add_argument("--alpha", type=float, default=1.2)
     ap.add_argument("--config", action="append", default=[],
                     help="official config 'name' or 'name:-flag val ...' (repeatable); "
@@ -284,6 +305,8 @@ def main():
 
     if args.dataset == "sift":
         base, query, gt, k = load_sift(args.n_sub)
+    elif args.dataset == "tahoe":
+        base, query, gt, k = load_tahoe(args.n_sub or 200_000)
     else:
         base, query, gt, k = load_synth50(args.n_sub or 200_000)
     n, d = base.shape
@@ -306,7 +329,7 @@ def main():
     res["official"] = []
     for i, cfg in enumerate(configs):
         graph = work / "official.graph" if (args.graph_check and i == 0) else None
-        wrapper = (["perf", "record", "-F", "199", "-g", "-o", str(HERE / "perf.data"), "--"]
+        wrapper = (["perf", "record", "-F", "199", "-o", str(HERE / "perf.data"), "--"]
                    if cfg[0] == args.profile else None)
         r = run_official(args.official, work, k, args.alpha, cfg,
                          stem.parent / f"{stem.name}_{cfg[0]}.log", graph, wrapper)
