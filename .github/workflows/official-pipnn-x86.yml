@@ -57,7 +57,17 @@ jobs:
       - name: Build official PiPNN
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libeigen3-dev libabsl-dev libhwy-dev pkg-config
+          sudo apt-get install -y -qq libeigen3-dev libabsl-dev pkg-config cmake
+          # Ubuntu's libhwy (1.0.x) lacks hwy::VQPartialSort / VQSelect, which the
+          # official code uses; its own CMake build pulls highway master. Build a
+          # pinned release instead.
+          git clone -q --depth 1 --branch 1.4.0 https://github.com/google/highway.git /tmp/hwy-src
+          cmake -S /tmp/hwy-src -B /tmp/hwy-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/tmp/hwy -DHWY_ENABLE_TESTS=OFF -DHWY_ENABLE_EXAMPLES=OFF \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF > /dev/null
+          cmake --build /tmp/hwy-build -j"$(nproc)" > /dev/null
+          cmake --install /tmp/hwy-build > /dev/null
+          export PKG_CONFIG_PATH=/tmp/hwy/lib/pkgconfig:/tmp/hwy/lib64/pkgconfig
           git clone -q https://github.com/ParAlg/PiPNN.git /tmp/official
           cd /tmp/official
           git checkout -q "$OFFICIAL_SHA"
@@ -68,7 +78,7 @@ jobs:
           # -ffast-math, ParlayLib's default scheduler, float data + Euclidean.
           g++ -O3 -march=native -ffast-math -mcx16 -std=c++17 -DNDEBUG -DSTATS -pthread \
             -DUSE_DATATYPE_FLOAT_T -DUSE_DISTANCE_EUCLIDEAN \
-            -I ../bench -I ../../parlaylib/include -I /usr/include/eigen3 \
+            -I ../bench -I ../../parlaylib/include -I /usr/include/eigen3 -I /tmp/hwy/include \
             -include neighbors.h ../bench/neighborsTime.C \
             -o /tmp/neighbors-pipnn \
             $(pkg-config --libs absl_synchronization absl_flat_hash_set absl_hash libhwy libhwy-contrib) -ldl
