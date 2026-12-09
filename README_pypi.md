@@ -18,7 +18,8 @@ uv pip install pipnn      # or: pip install pipnn
 ```
 
 Prebuilt wheels for Linux (x86_64, aarch64), macOS (arm64, x86_64), and Windows
-(x86_64); Python 3.9+. No Rust toolchain needed to install.
+(x86_64); Python 3.9+, including the free-threaded builds of 3.14 and 3.15+.
+No Rust toolchain needed to install.
 
 ## Quickstart
 
