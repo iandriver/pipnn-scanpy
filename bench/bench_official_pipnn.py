@@ -33,6 +33,7 @@ raw log bench/official_pipnn_<dataset>.log
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -99,24 +100,40 @@ SEARCH_RE = re.compile(
     r"QPS=(?P<qps>[\d.eE+-]+)")
 
 
-def run_official(binary, workdir, k, alpha, extra, logpath):
-    args = [
-        str(binary),
-        "-base_path", str(workdir / "base.fbin"),
-        "-query_path", str(workdir / "query.fbin"),
-        "-gt_path", str(workdir / "gt.bin"),
-        "-k", str(k),
-        # README "sane defaults" (ParAlg/PiPNN), minus -vary_degree, which only
-        # adds degree-limited search settings to the sweep.
-        "-presearch", "-alpha", str(alpha), "-num_clusters", "1",
-        "-fanout", "30", "-fanout_scheme", "10,3", "-cluster_size", "1024",
-        "-mst_deg", "2", "-multi_pivot", "-prune", "-prune_all",
-        "-prune_degree", "64", "-top_level_leaders", "1000",
-        "-fraction_leaders", "0.005", "-hash_bits", "12",
-        "-leaf_method", "EigenKNN", "-verbose",
-        *extra,
-    ]
-    print("  $", " ".join(args), flush=True)
+# The paper's / README's defaults. Multi-level fanout "10,3" puts each point in
+# ~30 leaves; leaves hold <= 1024 points; leaf graphs are bi-directed 2-NN.
+PAPER_FLAGS = {
+    "-alpha": "1.2", "-num_clusters": "1", "-fanout": "30", "-fanout_scheme": "10,3",
+    "-cluster_size": "1024", "-mst_deg": "2", "-prune_degree": "64",
+    "-top_level_leaders": "1000", "-fraction_leaders": "0.005", "-hash_bits": "12",
+}
+# Boolean switches. -vary_degree is left out: it only adds degree-limited
+# search settings to the sweep.
+PAPER_SWITCHES = ["-presearch", "-multi_pivot", "-prune", "-prune_all", "-verbose"]
+
+
+def parse_config(spec):
+    """'name' or 'name:-flag value -flag value'. Flags override PAPER_FLAGS."""
+    name, _, rest = spec.partition(":")
+    toks = rest.split()
+    flags = dict(zip(toks[0::2], toks[1::2]))
+    return name, flags
+
+
+def run_official(binary, workdir, k, alpha, config, logpath, graph_out=None, wrapper=None):
+    name, override = config
+    flags = {**PAPER_FLAGS, "-alpha": str(alpha), **override}
+    args = [*(wrapper or []), str(binary),
+            "-base_path", str(workdir / "base.fbin"),
+            "-query_path", str(workdir / "query.fbin"),
+            "-gt_path", str(workdir / "gt.bin"),
+            "-k", str(k)]
+    if graph_out:
+        args += ["-graph_outfile", str(graph_out)]
+    for key, val in flags.items():
+        args += [key, val]
+    args += PAPER_SWITCHES
+    print(f"  [{name}] $", " ".join(args), flush=True)
     t = time.perf_counter()
     proc = subprocess.run(args, capture_output=True, text=True)
     wall = time.perf_counter() - t
@@ -126,18 +143,43 @@ def run_official(binary, workdir, k, alpha, extra, logpath):
     out = proc.stdout
     build = float(re.search(r"Graph built in ([\d.eE+-]+) seconds", out).group(1))
     deg = re.search(r"Graph has average degree ([\d.eE+-]+) and maximum degree (\d+)", out)
-    pts = []
-    for m in SEARCH_RE.finditer(out):
-        # Keep plain beam-width settings (limit == n, full degree); the
-        # "limited accuracy" and "best accuracy" extras use other knobs.
-        pts.append({"beam": int(m["Q"]), "limit": int(m["limit"]),
-                    "dlimit": int(m["dlimit"]), "recall": float(m["recall"]),
-                    "qps": float(m["qps"])})
-    print(f"  [official build {build:.2f}s, avg deg {float(deg[1]):.1f}, "
-          f"max deg {deg[2]}, process wall {wall:.1f}s, {len(pts)} search points]",
-          flush=True)
-    return {"build_s": build, "avg_deg": float(deg[1]), "max_deg": int(deg[2]),
+    phases = {m[1]: float(m[2]) for m in
+              re.finditer(r"Parlay time: ([a-zA-Z ]+?) time: ([\d.eE+-]+)", out)}
+    pts = [{"beam": int(m["Q"]), "limit": int(m["limit"]), "dlimit": int(m["dlimit"]),
+            "recall": float(m["recall"]), "qps": float(m["qps"])}
+           for m in SEARCH_RE.finditer(out)]
+    print(f"  [{name}] build {build:.2f}s ({', '.join(f'{k} {v:.1f}s' for k, v in phases.items())}); "
+          f"avg deg {float(deg[1]):.1f}, max deg {deg[2]}; wall {wall:.1f}s; "
+          f"{len(pts)} search points", flush=True)
+    return {"name": name, "flags": flags, "build_s": build, "phases": phases,
+            "avg_deg": float(deg[1]), "max_deg": int(deg[2]),
             "process_wall_s": wall, "points": pts}
+
+
+def graph_connectivity(path, gt):
+    """Load a ParlayANN graph (uint32 n, maxdeg, sizes[n], edges) and report how
+    much of it a search starting at node 0 (the binary's fixed start) can reach."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import breadth_first_order, connected_components
+
+    raw = np.fromfile(path, dtype=np.uint32)
+    n = int(raw[0])
+    sizes = raw[2:2 + n].astype(np.int64)
+    edges = raw[2 + n:2 + n + sizes.sum()]
+    indptr = np.concatenate([[0], np.cumsum(sizes)])
+    A = csr_matrix((np.ones(len(edges), np.int8), edges, indptr), shape=(n, n))
+    reach = np.zeros(n, bool)
+    reach[breadth_first_order(A, 0, directed=True, return_predecessors=False)] = True
+    n_scc, _ = connected_components(A, directed=True, connection="strong")
+    n_wcc, _ = connected_components(A, directed=True, connection="weak")
+    top1 = gt[:, 0]
+    res = {"n": n, "reachable_from_0": float(reach.mean()),
+           "queries_top1_reachable": float(reach[top1].mean()),
+           "queries_all_k_reachable": float(reach[gt].all(axis=1).mean()),
+           "strong_components": int(n_scc), "weak_components": int(n_wcc),
+           "zero_out_degree": int((sizes == 0).sum())}
+    print("  graph connectivity:", res, flush=True)
+    return res
 
 
 # ---------------------------------------------------------------- ours
@@ -192,7 +234,9 @@ def plot(res, path):
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(1, 2, figsize=(13, 4.8), gridspec_kw={"width_ratios": [2, 1]})
-    series = [("official C++ (ParAlg/PiPNN)", res["official"], "s-", "#e76f51")]
+    ocols = ["#e76f51", "#f4a261", "#b5651d", "#8d3b20"]
+    series = [(f"official C++ [{o['name']}]", o, "s-", ocols[i % 4])
+              for i, o in enumerate(res["official"])]
     cols = ["#2a9d8f", "#1d7268", "#155d55"]
     for i, o in enumerate(res["ours"]):
         series.append((f"this repo (runs={o['runs']})", o, "o-", cols[i % 3]))
@@ -207,7 +251,7 @@ def plot(res, path):
     ax[0].legend()
     names = [s[0].replace(" (", "\n(") for s in series]
     bars = ax[1].bar(names, [s[1]["build_s"] for s in series],
-                     color=["#e76f51"] + cols[:len(series) - 1])
+                     color=[s[3] for s in series])
     ax[1].bar_label(bars, fmt="%.1fs", padding=3)
     ax[1].set_ylabel("index build time (s)")
     ax[1].set_title("Build time")
@@ -228,7 +272,14 @@ def main():
     ap.add_argument("--n-sub", type=int, default=0,
                     help="sift: subsample base (0 = full 1M); synth50: base size")
     ap.add_argument("--alpha", type=float, default=1.2)
-    ap.add_argument("--official-extra", default="", help="extra args for the binary")
+    ap.add_argument("--config", action="append", default=[],
+                    help="official config 'name' or 'name:-flag val ...' (repeatable); "
+                         "default: the paper's settings")
+    ap.add_argument("--graph-check", action="store_true",
+                    help="save the first config's graph and measure reachability from node 0")
+    ap.add_argument("--profile", default="",
+                    help="name of a config to run under `perf record` (writes perf.data)")
+    ap.add_argument("--skip-ours", action="store_true")
     args = ap.parse_args()
 
     if args.dataset == "sift":
@@ -247,21 +298,36 @@ def main():
     res = {"dataset": args.dataset, "n": n, "d": d, "nq": len(query), "k": k,
            "cpus": os.cpu_count(), "alpha": args.alpha}
     stem = HERE / f"official_pipnn_{args.dataset}"
+    configs = [parse_config(c) for c in (args.config or ["paper"])]
+    if args.profile and not shutil.which("perf"):
+        print("  [perf not found; profiling skipped]")
+        args.profile = ""
     print("official C++ PiPNN:", flush=True)
-    res["official"] = run_official(args.official, work, k, args.alpha,
-                                   args.official_extra.split(), stem.with_suffix(".log"))
-    print("\nthis repo (PiPNNIndex):", flush=True)
-    res["ours"] = [run_ours(base, query, gt, k, 1, [16, 32, 64, 128, 256, 512, 1024]),
-                   run_ours(base, query, gt, k, 3, [64, 256, 1024, 4096])]
+    res["official"] = []
+    for i, cfg in enumerate(configs):
+        graph = work / "official.graph" if (args.graph_check and i == 0) else None
+        wrapper = (["perf", "record", "-F", "199", "-g", "-o", str(HERE / "perf.data"), "--"]
+                   if cfg[0] == args.profile else None)
+        r = run_official(args.official, work, k, args.alpha, cfg,
+                         stem.parent / f"{stem.name}_{cfg[0]}.log", graph, wrapper)
+        if graph:
+            r["graph"] = graph_connectivity(graph, gt)
+        res["official"].append(r)
+    res["ours"] = []
+    if not args.skip_ours:
+        print("\nthis repo (PiPNNIndex):", flush=True)
+        res["ours"] = [run_ours(base, query, gt, k, 1, [16, 32, 64, 128, 256, 512, 1024]),
+                       run_ours(base, query, gt, k, 3, [64, 256, 1024, 4096])]
 
+    def fmt(v):
+        return "      n/a" if v is None else f"{v:9.0f}"
+    arms = [(f"official[{o['name']}]", o) for o in res["official"]] + \
+           [(f"ours runs={o['runs']}", o) for o in res["ours"]]
     print("\nsummary:")
-    print(f"  build: official {res['official']['build_s']:.2f}s | "
-          + " | ".join(f"ours runs={o['runs']} {o['build_s']:.2f}s" for o in res["ours"]))
+    print("  build: " + " | ".join(f"{n} {o['build_s']:.2f}s" for n, o in arms))
     for target in (0.90, 0.95, 0.99, 0.995):
-        row = [f"official {qps_at(res['official']['points'], target) or float('nan'):9.0f}"]
-        row += [f"ours runs={o['runs']} {qps_at(o['points'], target) or float('nan'):9.0f}"
-                for o in res["ours"]]
-        print(f"  q/s @ recall≥{target}: " + " | ".join(row))
+        print(f"  q/s @ recall>={target}: "
+              + " | ".join(f"{n} {fmt(qps_at(o['points'], target))}" for n, o in arms))
     with open(stem.with_suffix(".json"), "w") as f:
         json.dump(res, f, indent=2)
     plot(res, stem.with_suffix(".png"))

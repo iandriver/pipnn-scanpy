@@ -22,10 +22,10 @@ on:
         description: "sift: subsample base (0 = full 1M); synth50: base size"
         type: string
         default: "0"
-      alpha:
-        description: "RobustPrune alpha (both implementations use 1.2 by default)"
+      args:
+        description: "extra harness args, e.g. --config 'f10:-fanout 10 -fanout_scheme 10'"
         type: string
-        default: "1.2"
+        default: ""
   push:
     branches: [official-pipnn-compare]
     paths:
@@ -43,8 +43,8 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ github.event_name == 'push'
-          && fromJSON('[{"dataset":"sift","n_sub":"0","alpha":"1.2"},{"dataset":"synth50","n_sub":"200000","alpha":"1.2"}]')
-          || fromJSON(format('[{{"dataset":"{0}","n_sub":"{1}","alpha":"{2}"}}]', inputs.dataset, inputs.n_sub, inputs.alpha)) }}
+          && fromJSON('[{"dataset":"sift","n_sub":"200000","args":"--profile paper --config paper --config f10:-fanout~10~-fanout_scheme~10 --config f5x2:-fanout~10~-fanout_scheme~5,2"},{"dataset":"synth50","n_sub":"200000","args":"--graph-check --config paper --config f10:-fanout~10~-fanout_scheme~10"}]')
+          || fromJSON(format('[{{"dataset":"{0}","n_sub":"{1}","args":"{2}"}}]', inputs.dataset, inputs.n_sub, inputs.args)) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -76,7 +76,7 @@ jobs:
           # shellcheck disable=SC2046  # pkg-config output must word-split into flags
           # Flags follow the repo's CMake build: C++17, -O3 -march=native
           # -ffast-math, ParlayLib's default scheduler, float data + Euclidean.
-          g++ -O3 -march=native -ffast-math -mcx16 -std=c++17 -DNDEBUG -DSTATS -pthread \
+          g++ -g -fno-omit-frame-pointer -O3 -march=native -ffast-math -mcx16 -std=c++17 -DNDEBUG -DSTATS -pthread \
             -DUSE_DATATYPE_FLOAT_T -DUSE_DISTANCE_EUCLIDEAN \
             -I ../bench -I ../../parlaylib/include -I /usr/include/eigen3 -I /tmp/hwy/include \
             -include neighbors.h ../bench/neighborsTime.C \
@@ -103,11 +103,29 @@ jobs:
           pip install -q numpy scipy scikit-learn matplotlib h5py
           maturin develop --release
 
+      - name: Install perf
+        if: contains(matrix.args, '--profile')
+        run: |
+          sudo apt-get install -y -qq "linux-tools-$(uname -r)" linux-tools-common \
+            || sudo apt-get install -y -qq linux-tools-azure linux-tools-common || true
+          sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 || true
+          perf --version || echo "::warning::perf unavailable; profile will be skipped"
+
       - name: Cross-check
         run: |
           . .venv/bin/activate
+          # Matrix args use '~' for spaces inside a --config value.
+          ARGS=()
+          for a in ${{ matrix.args }}; do ARGS+=("${a//\~/ }"); done
+          printf '  arg: %s\n' "${ARGS[@]}"
           python -u bench/bench_official_pipnn.py --official /tmp/neighbors-pipnn \
-            --dataset "${{ matrix.dataset }}" --n-sub "${{ matrix.n_sub }}" --alpha "${{ matrix.alpha }}"
+            --dataset "${{ matrix.dataset }}" --n-sub "${{ matrix.n_sub }}" "${ARGS[@]}"
+
+      - name: Profile report
+        if: always() && hashFiles('bench/perf.data') != ''
+        run: |
+          perf report -i bench/perf.data --stdio --no-children --sort symbol 2>/dev/null \
+            | grep -v '^#' | grep -v '^$' | head -60 | tee bench/official_pipnn_perf.txt
 
       - name: Upload results
         if: always()
@@ -118,4 +136,5 @@ jobs:
           path: |
             bench/official_pipnn_${{ matrix.dataset }}.json
             bench/official_pipnn_${{ matrix.dataset }}.png
-            bench/official_pipnn_${{ matrix.dataset }}.log
+            bench/official_pipnn_${{ matrix.dataset }}*.log
+            bench/official_pipnn_perf.txt
