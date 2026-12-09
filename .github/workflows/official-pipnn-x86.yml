@@ -81,7 +81,7 @@ jobs:
             -I ../bench -I ../../parlaylib/include -I /usr/include/eigen3 -I /tmp/hwy/include \
             -include neighbors.h ../bench/neighborsTime.C \
             -o /tmp/neighbors-pipnn \
-            $(pkg-config --libs absl_synchronization absl_flat_hash_set absl_hash libhwy libhwy-contrib) -ldl
+            $(pkg-config --libs absl_synchronization absl_flat_hash_set absl_hash libhwy-contrib libhwy) -ldl
           /tmp/neighbors-pipnn 2>&1 | head -3 || true
 
       - uses: dtolnay/rust-toolchain@stable
