@@ -7,8 +7,12 @@ name: Official PiPNN cross-check (x86)
 # it cannot run on the arm64 dev machine.
 #
 # Manual: Actions tab -> this workflow -> Run, or `gh workflow run`. Also runs on
-# pushes to the `official-pipnn-compare` branch, so it can be exercised before
-# the file reaches the default branch.
+# pushes to the listed branches, so it can be exercised before the file reaches
+# the default branch.
+#
+# Before/after: the job also builds this repo at BASELINE_SHA into a second
+# venv and runs the harness against it first (--skip-official --tag before), so
+# the old build, the new build and the official code are timed on one runner.
 
 on:
   workflow_dispatch:
@@ -27,15 +31,19 @@ on:
         type: string
         default: ""
   push:
-    branches: [official-pipnn-compare]
+    branches: [official-pipnn-compare, search-speedup]
     paths:
       - .github/workflows/official-pipnn-x86.yml
       - bench/bench_official_pipnn.py
       - bench/tahoe_prep.py
+      - crates/pipnn-core/src/**
+      - src/**
 
 env:
   # Pinned so a re-run measures the same official code.
   OFFICIAL_SHA: 443a328dc71a3b7be753d52ca2b3c9a4ba77f3fd
+  # This repo before the beam-search speedups (official-pipnn-compare tip).
+  BASELINE_SHA: 1c963fc3121496e3bf41bfb0c0be78e023ee360e
 
 jobs:
   crosscheck:
@@ -115,6 +123,16 @@ jobs:
           pip install -q numpy scipy scikit-learn matplotlib h5py
           maturin develop --release
 
+      - name: Build this repo at BASELINE_SHA (before)
+        run: |
+          git fetch -q --depth 1 origin "$BASELINE_SHA"
+          git worktree add -q /tmp/baseline FETCH_HEAD
+          python -m venv .venv-base
+          . .venv-base/bin/activate
+          python -m pip install -q --upgrade pip maturin
+          pip install -q numpy scipy scikit-learn matplotlib h5py
+          cd /tmp/baseline && maturin develop --release
+
       # Real cells: public Tahoe-100M (Hugging Face) -> scanpy-style PCA(50).
       - name: Cache Tahoe embedding
         if: matrix.dataset == 'tahoe'
@@ -146,6 +164,9 @@ jobs:
           ARGS=()
           for a in ${{ matrix.args }}; do ARGS+=("${a//\~/ }"); done
           printf '  arg: %s\n' "${ARGS[@]}"
+          # The older build first (its arms are folded into the main run's summary).
+          .venv-base/bin/python -u bench/bench_official_pipnn.py --skip-official --tag before \
+            --dataset "${{ matrix.dataset }}" --n-sub "${{ matrix.n_sub }}"
           python -u bench/bench_official_pipnn.py --official /tmp/neighbors-pipnn \
             --dataset "${{ matrix.dataset }}" --n-sub "${{ matrix.n_sub }}" "${ARGS[@]}"
 
@@ -163,6 +184,7 @@ jobs:
           if-no-files-found: warn
           path: |
             bench/official_pipnn_${{ matrix.dataset }}.json
+            bench/official_pipnn_${{ matrix.dataset }}_before.json
             bench/official_pipnn_${{ matrix.dataset }}.png
             bench/official_pipnn_${{ matrix.dataset }}*.log
             bench/official_pipnn_perf.txt

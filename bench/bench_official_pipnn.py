@@ -26,6 +26,11 @@ Recall definitions match: the ground-truth file given to the official binary has
 exactly k columns, so its tie-extension never triggers and it scores the same
 |reported ∩ exact| / k as `recall()` below.
 
+Before/after: run once with an older build of this repo installed and
+`--skip-official --tag before` (writes official_pipnn_<dataset>_before.json),
+then normally; the normal run folds the "before" arms into its summary and plot,
+so all three come from the same runner.
+
 Output: bench/official_pipnn_<dataset>.json, .png, and the official binary's
 raw log bench/official_pipnn_<dataset>.log
 """
@@ -211,7 +216,7 @@ def run_ours(base, query, gt, k, runs, beams):
     tb = time.perf_counter()
     idx = PiPNNIndex(base, runs=runs, random_state=0)
     build = time.perf_counter() - tb
-    info = {"build_s": build, "runs": runs, "points": []}
+    info = {"build_s": build, "runs": runs, "points": [], "label": f"runs={runs}"}
     for attr in ("avg_degree", "max_degree"):
         if hasattr(idx, attr):
             info[attr] = float(getattr(idx, attr))
@@ -258,6 +263,9 @@ def plot(res, path):
     ocols = ["#e76f51", "#f4a261", "#b5651d", "#8d3b20"]
     series = [(f"official C++\n[{o['name']}]", o, "s-", ocols[i % 4])
               for i, o in enumerate(res["official"])]
+    gcols = ["#9aa5b1", "#6b7785"]
+    for i, o in enumerate(res.get("ours_before", [])):
+        series.append((f"this repo, before\n(runs={o['runs']})", o, "o--", gcols[i % 2]))
     cols = ["#2a9d8f", "#1d7268", "#155d55"]
     for i, o in enumerate(res["ours"]):
         series.append((f"this repo\n(runs={o['runs']})", o, "o-", cols[i % 3]))
@@ -290,7 +298,7 @@ def main():
     import os
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--official", required=True, help="path to neighbors-pipnn binary")
+    ap.add_argument("--official", default="", help="path to neighbors-pipnn binary")
     ap.add_argument("--dataset", choices=["sift", "synth50", "tahoe"], default="sift")
     ap.add_argument("--n-sub", type=int, default=0,
                     help="sift: subsample base (0 = full 1M); synth50/tahoe: number of cells")
@@ -303,6 +311,10 @@ def main():
     ap.add_argument("--profile", default="",
                     help="name of a config to run under `perf record` (writes perf.data)")
     ap.add_argument("--skip-ours", action="store_true")
+    ap.add_argument("--skip-official", action="store_true",
+                    help="only run this repo's arms (e.g. against an older build)")
+    ap.add_argument("--tag", default="",
+                    help="suffix for the output files, e.g. 'before'")
     args = ap.parse_args()
 
     if args.dataset == "sift":
@@ -322,8 +334,12 @@ def main():
 
     res = {"dataset": args.dataset, "n": n, "d": d, "nq": len(query), "k": k,
            "cpus": os.cpu_count(), "alpha": args.alpha}
-    stem = HERE / f"official_pipnn_{args.dataset}"
+    stem = HERE / (f"official_pipnn_{args.dataset}" + (f"_{args.tag}" if args.tag else ""))
     configs = [parse_config(c) for c in (args.config or ["paper"])]
+    if args.skip_official:
+        configs = []
+    elif not args.official:
+        ap.error("--official is required unless --skip-official is given")
     if args.profile and not shutil.which("perf"):
         print("  [perf not found; profiling skipped]")
         args.profile = ""
@@ -341,22 +357,37 @@ def main():
     res["ours"] = []
     if not args.skip_ours:
         print("\nthis repo (PiPNNIndex):", flush=True)
-        res["ours"] = [run_ours(base, query, gt, k, 1, [16, 32, 64, 128, 256, 512, 1024]),
-                       run_ours(base, query, gt, k, 3, [64, 256, 1024, 4096])]
+        fine = [10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256,
+                320, 384, 512, 768, 1024]
+        res["ours"] = [run_ours(base, query, gt, k, 1, fine),
+                       run_ours(base, query, gt, k, 3, [16, 32, 64, 128, 256, 512])]
+    before = HERE / f"official_pipnn_{args.dataset}_before.json"
+    if not args.tag and before.exists():
+        res["ours_before"] = json.load(open(before))["ours"]
 
     def fmt(v):
         return "      n/a" if v is None else f"{v:9.0f}"
     arms = [(f"official[{o['name']}]", o) for o in res["official"]] + \
+           [(f"before runs={o['runs']}", o) for o in res.get("ours_before", [])] + \
            [(f"ours runs={o['runs']}", o) for o in res["ours"]]
     print("\nsummary:")
     print("  build: " + " | ".join(f"{n} {o['build_s']:.2f}s" for n, o in arms))
-    for target in (0.90, 0.95, 0.99, 0.995):
+    for target in (0.90, 0.95, 0.99, 0.995, 0.999):
         print(f"  q/s @ recall>={target}: "
               + " | ".join(f"{n} {fmt(qps_at(o['points'], target))}" for n, o in arms))
     with open(stem.with_suffix(".json"), "w") as f:
         json.dump(res, f, indent=2)
-    plot(res, stem.with_suffix(".png"))
+    if res["official"] or res["ours"]:
+        plot(res, stem.with_suffix(".png"))
     print(f"wrote {stem.name}.{{json,png,log}}")
+    if res["official"] or res.get("ours_before"):
+        # Markdown table for the README / PR (q/s at each recall target).
+        print(f"\n| {args.dataset} | build | " +
+              " | ".join(f"q/s @ {t}" for t in (0.95, 0.99, 0.995, 0.999)) + " |")
+        print("|---|---|" + "---|" * 4)
+        for name, o in arms:
+            print(f"| {name} | {o['build_s']:.1f}s | " +
+                  " | ".join(fmt(qps_at(o["points"], t)).strip() for t in (0.95, 0.99, 0.995, 0.999)) + " |")
 
 
 if __name__ == "__main__":
