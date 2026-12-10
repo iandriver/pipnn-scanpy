@@ -13,9 +13,11 @@ Each platform gets three wheels:
 
 A `smoke` job installs each one into its matching interpreter and runs the
 transformer-contract and concurrency tests before anything is published.
-If a smoke job is cancelled because no hosted runner picked it up (macOS arm64
-capacity is sometimes short), use *Re-run failed jobs* on the tag's run; publish
-proceeds once smoke is green.
+macOS wheels for both arches are built on the Intel runner (arm64 is
+cross-compiled), and macOS smoke tests run there too, so the arm64 wheels are not
+exercised on CI; GitHub's arm64 runners were too often unavailable to gate a
+release on. If any job is cancelled because no hosted runner picked it up, use
+*Re-run failed jobs* on the tag's run; publish proceeds once everything is green.
 
 ## One-time setup
 
