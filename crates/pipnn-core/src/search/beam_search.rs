@@ -16,6 +16,8 @@
 //! * **Gather, prefetch, then score.** The unseen neighbors of the expanded node
 //!   are collected first and every one of their vectors is prefetched, so the
 //!   scattered loads overlap instead of arriving one at a time.
+//! * **Prefetch the next adjacency list** (the next unexpanded beam entry's)
+//!   while the current node's neighbors are scored.
 //! * **Cursor to the next node to expand** instead of rescanning the beam from
 //!   the front on every step. Expanded entries carry a flag bit in the id.
 //! * **Wider distance kernel on x86.** Portable builds target baseline x86-64
@@ -175,6 +177,15 @@ fn search_impl<D: Dist>(
         }
         let p = beam[cursor].1;
         beam[cursor].1 = p | EXPANDED;
+        // The next expansion is most likely the following unexpanded entry:
+        // start loading its adjacency list now.
+        if let Some(e) = beam[cursor + 1..].iter().find(|e| e.1 & EXPANDED == 0) {
+            let nb = graph.neighbors(e.1 as usize);
+            if !nb.is_empty() {
+                Dataset::prefetch_ptr(nb.as_ptr() as *const u8);
+                Dataset::prefetch_ptr(nb[nb.len() - 1..].as_ptr() as *const u8);
+            }
+        }
 
         // Line 5: gather unseen neighbors and prefetch their vectors.
         scratch.cand.clear();

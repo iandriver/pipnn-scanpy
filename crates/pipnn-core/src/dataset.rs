@@ -100,8 +100,9 @@ impl<'a> Dataset<'a> {
         Self::prefetch_ptr(unsafe { base.add(span - 1) });
     }
 
+    /// Prefetch the cache line holding `ptr` into L1 (no-op on other targets).
     #[inline(always)]
-    fn prefetch_ptr(ptr: *const u8) {
+    pub fn prefetch_ptr(ptr: *const u8) {
         #[cfg(target_arch = "x86_64")]
         unsafe {
             core::arch::x86_64::_mm_prefetch::<{ core::arch::x86_64::_MM_HINT_T0 }>(
