@@ -170,12 +170,17 @@ pub fn build_index_with_cands(
     // Symmetrize (Vamana reverse edges) + degree-cap, assembling the CSR graph
     // directly from flat buffers — no Vec<Vec> clone/triple.
     let entry = approx_medoid(data);
-    let graph = symmetrize_flat(data, &out_idx, &out_deg, n, r, entry);
+    let reprune = p.reprune.then_some(p.alpha);
+    let graph = symmetrize_flat(data, &out_idx, &out_deg, n, r, entry, reprune);
+    if prof {
+        eprintln!("[pipnn] avg degree {:.1}", graph.indices.len() as f64 / n as f64);
+    }
     lap!("symmetrize", t);
     (graph, self_cands)
 }
 
-/// Add reverse edges, dedup, and cap each node to its `r` closest neighbors,
+/// Add reverse edges, dedup, and cap each node to its `r` closest neighbors
+/// (or, with `reprune = Some(alpha)`, RobustPrune every merged list to ≤ `r`),
 /// assembling the CSR [`Graph`] directly from the flat fixed-stride out-edge
 /// buffer (`out_idx`, stride `r`; `out_deg[x]` valid entries/node). All scratch
 /// is flat (counting-sort) instead of per-node `Vec`s, keeping peak RSS low.
@@ -186,6 +191,7 @@ fn symmetrize_flat(
     n: usize,
     r: usize,
     entry: Id,
+    reprune: Option<f32>,
 ) -> Graph {
     // 1. Degree of the symmetric multigraph: own out-edges + incoming reverses.
     let mut cnt = vec![0u32; n];
@@ -224,8 +230,14 @@ fn symmetrize_flat(
         .zip(fdeg.par_iter_mut())
         .enumerate()
         .for_each_init(
-            || (Vec::<Id>::with_capacity(2 * r), Vec::<(f32, Id)>::with_capacity(2 * r)),
-            |(buf, withd), (x, (slot, deg))| {
+            || {
+                (
+                    Vec::<Id>::with_capacity(2 * r),
+                    Vec::<(f32, Id)>::with_capacity(2 * r),
+                    Vec::<(Id, f32)>::new(),
+                )
+            },
+            |(buf, withd, cands), (x, (slot, deg))| {
                 buf.clear();
                 buf.extend(
                     tidx[toff[x]..toff[x + 1]]
@@ -235,7 +247,14 @@ fn symmetrize_flat(
                 );
                 buf.sort_unstable();
                 buf.dedup();
-                let k = if buf.len() > r {
+                let k = if let Some(alpha) = reprune {
+                    // Ties broken by id inside robust_prune → deterministic.
+                    cands.clear();
+                    cands.extend(buf.iter().map(|&y| (y, data.sq_dist(x, y as usize))));
+                    let adj = robust_prune(data, x as Id, cands, alpha, r);
+                    slot[..adj.len()].copy_from_slice(&adj);
+                    adj.len()
+                } else if buf.len() > r {
                     withd.clear();
                     withd.extend(buf.iter().map(|&y| (data.sq_dist(x, y as usize), y)));
                     withd.select_nth_unstable_by(r, |a, b| a.0.partial_cmp(&b.0).unwrap());

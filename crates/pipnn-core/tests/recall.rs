@@ -117,3 +117,32 @@ fn recall_graph_vs_bruteforce() {
     println!("recall@{k} = {r:.4}");
     assert!(r >= 0.90, "recall {r:.4} too low");
 }
+
+#[test]
+fn reprune_sparsifies_graph_and_keeps_recall() {
+    let (n, d, k) = (10000usize, 50usize, 15usize);
+    let flat = gaussian(n, d, 1);
+    let data = Dataset::new(&flat, n, d, Metric::L2);
+    let sp = SearchParams { beam_l: 100 };
+    let base = build_index(&data, &BuildParams::default());
+    let bp = BuildParams {
+        reprune: true,
+        ..BuildParams::default()
+    };
+    let g = build_index(&data, &bp);
+    // Deterministic, degree-capped, never denser than the default graph.
+    let g2 = build_index(&data, &bp);
+    assert_eq!(g.indices, g2.indices);
+    assert_eq!(g.entry, base.entry);
+    for x in 0..n {
+        let nb = g.neighbors(x);
+        assert!(nb.len() <= bp.r && nb.len() <= base.neighbors(x).len().max(1));
+        assert!(nb.iter().all(|&y| y as usize != x));
+    }
+    assert!(g.indices.len() < base.indices.len(), "reprune removed no edges");
+    let exact = knn_self_bruteforce(&data, k);
+    let approx = knn_self_graph(&data, &g, None, k, &sp);
+    let r = recall_at_k(&approx.indices, &exact.indices, n, approx.stride);
+    println!("reprune gaussian recall@{k} = {r:.4}");
+    assert!(r >= 0.85, "recall {r:.4} too low");
+}
