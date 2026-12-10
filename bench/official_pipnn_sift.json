@@ -21,471 +21,471 @@
         "-fraction_leaders": "0.005",
         "-hash_bits": "12"
       },
-      "build_s": 24.61,
+      "build_s": 25.05,
       "phases": {
-        "SketchHash construction": 0.0287,
-        "first level assign": 0.519,
-        "buckets": 2.9627,
-        "build leaf": 18.82,
-        "Final prune": 2.7504,
-        "initial beam search": 79.7896
+        "SketchHash construction": 0.0307,
+        "first level assign": 0.5194,
+        "buckets": 3.031,
+        "build leaf": 19.0683,
+        "Final prune": 2.86,
+        "initial beam search": 80.406
       },
       "avg_deg": 25.07,
       "max_deg": 64,
-      "process_wall_s": 141.09276619899998,
+      "process_wall_s": 143.18690042799994,
       "resources": {
-        "max_rss_gb": 2.700248,
+        "max_rss_gb": 2.697952,
         "major_faults": 37,
-        "cpu_percent": 386
+        "cpu_percent": 387
       },
       "points": [
         {
           "beam": 10,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7486,
-          "qps": 85010.0
+          "recall": 0.7488,
+          "qps": 82930.0
         },
         {
           "beam": 11,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7677,
-          "qps": 79800.0
+          "recall": 0.7678,
+          "qps": 77660.0
         },
         {
           "beam": 12,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.784,
-          "qps": 74070.0
+          "qps": 71770.0
         },
         {
           "beam": 13,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7994,
-          "qps": 73320.0
+          "recall": 0.7996,
+          "qps": 71740.0
         },
         {
           "beam": 14,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8127,
-          "qps": 69840.0
+          "recall": 0.8128,
+          "qps": 69080.0
         },
         {
           "beam": 15,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8247,
-          "qps": 67630.0
+          "recall": 0.8249,
+          "qps": 66230.0
         },
         {
           "beam": 16,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8427,
-          "qps": 64130.0
+          "recall": 0.8428,
+          "qps": 63210.0
         },
         {
           "beam": 17,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8521,
-          "qps": 61370.0
+          "recall": 0.8522,
+          "qps": 58260.0
         },
         {
           "beam": 18,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.8607,
-          "qps": 48240.0
+          "qps": 55200.0
         },
         {
           "beam": 19,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.8682,
-          "qps": 56920.0
+          "qps": 55940.0
         },
         {
           "beam": 20,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.8751,
-          "qps": 54400.0
+          "qps": 54730.0
         },
         {
           "beam": 22,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.8883,
-          "qps": 52090.0
+          "qps": 51800.0
         },
         {
           "beam": 24,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9027,
-          "qps": 49990.0
+          "qps": 49060.0
         },
         {
           "beam": 26,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9109,
-          "qps": 45490.0
+          "recall": 0.9108,
+          "qps": 44600.0
         },
         {
           "beam": 28,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9186,
-          "qps": 43300.0
+          "qps": 43800.0
         },
         {
           "beam": 30,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9253,
-          "qps": 41970.0
+          "qps": 41830.0
         },
         {
           "beam": 32,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9328,
-          "qps": 39980.0
+          "recall": 0.9327,
+          "qps": 35590.0
         },
         {
           "beam": 34,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9379,
-          "qps": 36770.0
+          "recall": 0.938,
+          "qps": 37950.0
         },
         {
           "beam": 36,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9426,
-          "qps": 36450.0
+          "recall": 0.9425,
+          "qps": 37150.0
         },
         {
           "beam": 38,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9468,
-          "qps": 35540.0
+          "qps": 35890.0
         },
         {
           "beam": 40,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9513,
-          "qps": 33410.0
+          "qps": 33630.0
         },
         {
           "beam": 45,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.959,
-          "qps": 31300.0
+          "recall": 0.9591,
+          "qps": 31810.0
         },
         {
           "beam": 50,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9651,
-          "qps": 28720.0
+          "qps": 29330.0
         },
         {
           "beam": 55,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.97,
-          "qps": 26420.0
+          "qps": 26440.0
         },
         {
           "beam": 60,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9742,
-          "qps": 24720.0
+          "recall": 0.9743,
+          "qps": 23460.0
         },
         {
           "beam": 65,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9779,
-          "qps": 23040.0
+          "qps": 23780.0
         },
         {
           "beam": 70,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9804,
-          "qps": 22490.0
+          "qps": 22620.0
         },
         {
           "beam": 80,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9847,
-          "qps": 20400.0
+          "qps": 19940.0
         },
         {
           "beam": 90,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9877,
-          "qps": 18370.0
+          "recall": 0.9876,
+          "qps": 18320.0
         },
         {
           "beam": 100,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9901,
-          "qps": 16900.0
+          "qps": 16560.0
         },
         {
           "beam": 120,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9926,
-          "qps": 14760.0
+          "qps": 14650.0
         },
         {
           "beam": 140,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9943,
-          "qps": 12950.0
+          "recall": 0.9942,
+          "qps": 12940.0
         },
         {
           "beam": 160,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9954,
-          "qps": 11800.0
+          "qps": 11600.0
         },
         {
           "beam": 180,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9962,
-          "qps": 10460.0
+          "qps": 10550.0
         },
         {
           "beam": 200,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9968,
-          "qps": 9798.0
+          "recall": 0.9967,
+          "qps": 9741.0
         },
         {
           "beam": 225,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9972,
-          "qps": 8899.0
+          "qps": 8702.0
         },
         {
           "beam": 250,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9977,
-          "qps": 8107.0
+          "recall": 0.9976,
+          "qps": 8231.0
         },
         {
           "beam": 275,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.998,
-          "qps": 7611.0
+          "recall": 0.9979,
+          "qps": 7367.0
         },
         {
           "beam": 300,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9982,
-          "qps": 7281.0
+          "recall": 0.9981,
+          "qps": 7276.0
         },
         {
           "beam": 375,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9985,
-          "qps": 6353.0
+          "recall": 0.9984,
+          "qps": 6127.0
         },
         {
           "beam": 500,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9986,
-          "qps": 5259.0
+          "qps": 5311.0
         },
         {
           "beam": 750,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9987,
-          "qps": 4400.0
+          "qps": 4117.0
         },
         {
           "beam": 1000,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9988,
-          "qps": 4023.0
+          "qps": 3807.0
         },
         {
           "beam": 10,
           "limit": 10,
           "dlimit": 50,
-          "recall": 0.2644,
-          "qps": 166200.0
+          "recall": 0.2643,
+          "qps": 162500.0
         },
         {
           "beam": 11,
           "limit": 11,
           "dlimit": 55,
-          "recall": 0.3327,
-          "qps": 136600.0
+          "recall": 0.3325,
+          "qps": 142100.0
         },
         {
           "beam": 12,
           "limit": 12,
           "dlimit": 60,
-          "recall": 0.401,
-          "qps": 95510.0
+          "recall": 0.4009,
+          "qps": 126900.0
         },
         {
           "beam": 13,
           "limit": 13,
           "dlimit": 64,
-          "recall": 0.4627,
-          "qps": 119400.0
+          "recall": 0.4626,
+          "qps": 116500.0
         },
         {
           "beam": 14,
           "limit": 14,
           "dlimit": 64,
           "recall": 0.5177,
-          "qps": 110600.0
+          "qps": 110000.0
         },
         {
           "beam": 15,
           "limit": 15,
           "dlimit": 64,
           "recall": 0.5658,
-          "qps": 103700.0
+          "qps": 100400.0
         },
         {
           "beam": 16,
           "limit": 16,
           "dlimit": 64,
           "recall": 0.6085,
-          "qps": 97590.0
+          "qps": 93800.0
         },
         {
           "beam": 17,
           "limit": 17,
           "dlimit": 64,
           "recall": 0.6463,
-          "qps": 90730.0
+          "qps": 89810.0
         },
         {
           "beam": 18,
           "limit": 18,
           "dlimit": 64,
-          "recall": 0.6796,
-          "qps": 85730.0
+          "recall": 0.6797,
+          "qps": 85280.0
         },
         {
           "beam": 19,
           "limit": 19,
           "dlimit": 64,
-          "recall": 0.7072,
-          "qps": 82170.0
+          "recall": 0.7074,
+          "qps": 78090.0
         },
         {
           "beam": 20,
           "limit": 20,
           "dlimit": 64,
-          "recall": 0.7322,
-          "qps": 77930.0
+          "recall": 0.7323,
+          "qps": 72540.0
         },
         {
           "beam": 21,
           "limit": 21,
           "dlimit": 64,
-          "recall": 0.7543,
-          "qps": 73850.0
+          "recall": 0.7544,
+          "qps": 71810.0
         },
         {
           "beam": 22,
           "limit": 22,
           "dlimit": 64,
           "recall": 0.7732,
-          "qps": 71100.0
+          "qps": 71310.0
         },
         {
           "beam": 23,
           "limit": 23,
           "dlimit": 64,
-          "recall": 0.7903,
-          "qps": 65540.0
+          "recall": 0.7902,
+          "qps": 67530.0
         },
         {
           "beam": 24,
           "limit": 24,
           "dlimit": 64,
-          "recall": 0.8056,
-          "qps": 64980.0
+          "recall": 0.8055,
+          "qps": 64320.0
         },
         {
           "beam": 25,
           "limit": 25,
           "dlimit": 64,
           "recall": 0.8191,
-          "qps": 62880.0
+          "qps": 61440.0
         },
         {
           "beam": 26,
           "limit": 26,
           "dlimit": 64,
           "recall": 0.8314,
-          "qps": 60850.0
+          "qps": 57200.0
         },
         {
           "beam": 28,
           "limit": 28,
           "dlimit": 64,
-          "recall": 0.8528,
-          "qps": 56010.0
+          "recall": 0.8527,
+          "qps": 54020.0
         },
         {
           "beam": 30,
           "limit": 30,
           "dlimit": 64,
           "recall": 0.8705,
-          "qps": 53030.0
+          "qps": 51500.0
         },
         {
           "beam": 35,
           "limit": 35,
           "dlimit": 64,
           "recall": 0.9024,
-          "qps": 44390.0
+          "qps": 44830.0
         },
         {
           "beam": 1000,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9992,
-          "qps": 2325.0
+          "qps": 2059.0
         }
       ]
     },
@@ -503,20 +503,20 @@
         "-fraction_leaders": "0.005",
         "-hash_bits": "12"
       },
-      "build_s": 8.591,
+      "build_s": 8.941,
       "phases": {
-        "SketchHash construction": 0.0305,
-        "first level assign": 0.5105,
-        "buckets": 2.4065,
-        "build leaf": 4.8369,
-        "Final prune": 1.2665,
-        "initial beam search": 56.5748
+        "SketchHash construction": 0.031,
+        "first level assign": 0.5429,
+        "buckets": 2.5175,
+        "build leaf": 5.0213,
+        "Final prune": 1.3169,
+        "initial beam search": 59.7082
       },
       "avg_deg": 15.31,
       "max_deg": 64,
-      "process_wall_s": 90.500838096,
+      "process_wall_s": 95.5262417360002,
       "resources": {
-        "max_rss_gb": 2.581156,
+        "max_rss_gb": 2.581048,
         "major_faults": 0,
         "cpu_percent": 392
       },
@@ -526,519 +526,742 @@
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.617,
-          "qps": 118000.0
+          "qps": 109500.0
         },
         {
           "beam": 11,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.6387,
-          "qps": 111200.0
+          "recall": 0.6388,
+          "qps": 102600.0
         },
         {
           "beam": 12,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.6581,
-          "qps": 107000.0
+          "recall": 0.6582,
+          "qps": 95480.0
         },
         {
           "beam": 13,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.6758,
-          "qps": 97830.0
+          "recall": 0.6759,
+          "qps": 95470.0
         },
         {
           "beam": 14,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.6922,
-          "qps": 97080.0
+          "recall": 0.6923,
+          "qps": 90520.0
         },
         {
           "beam": 15,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7063,
-          "qps": 94360.0
+          "recall": 0.7066,
+          "qps": 88230.0
         },
         {
           "beam": 16,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7309,
-          "qps": 88570.0
+          "recall": 0.731,
+          "qps": 80090.0
         },
         {
           "beam": 17,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7422,
-          "qps": 85240.0
+          "recall": 0.7423,
+          "qps": 78920.0
         },
         {
           "beam": 18,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7532,
-          "qps": 81760.0
+          "recall": 0.7534,
+          "qps": 75890.0
         },
         {
           "beam": 19,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.7637,
-          "qps": 80020.0
+          "recall": 0.7638,
+          "qps": 73360.0
         },
         {
           "beam": 20,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.7731,
-          "qps": 76020.0
+          "qps": 72950.0
         },
         {
           "beam": 22,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.7918,
-          "qps": 73130.0
+          "qps": 68230.0
         },
         {
           "beam": 24,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8131,
-          "qps": 67840.0
+          "recall": 0.813,
+          "qps": 64420.0
         },
         {
           "beam": 26,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.8266,
-          "qps": 66200.0
+          "qps": 61410.0
         },
         {
           "beam": 28,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8367,
-          "qps": 62920.0
+          "recall": 0.8366,
+          "qps": 56780.0
         },
         {
           "beam": 30,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8464,
-          "qps": 59480.0
+          "recall": 0.8465,
+          "qps": 56070.0
         },
         {
           "beam": 32,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.859,
-          "qps": 55110.0
+          "qps": 52260.0
         },
         {
           "beam": 34,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8662,
-          "qps": 53970.0
+          "recall": 0.8661,
+          "qps": 50750.0
         },
         {
           "beam": 36,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.8733,
-          "qps": 51990.0
+          "qps": 49830.0
         },
         {
           "beam": 38,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.8797,
-          "qps": 50510.0
+          "qps": 46580.0
         },
         {
           "beam": 40,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.8883,
-          "qps": 48370.0
+          "recall": 0.8884,
+          "qps": 46120.0
         },
         {
           "beam": 45,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9013,
-          "qps": 44590.0
+          "recall": 0.9012,
+          "qps": 42510.0
         },
         {
           "beam": 50,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9126,
-          "qps": 40460.0
+          "qps": 39130.0
         },
         {
           "beam": 55,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9213,
-          "qps": 37720.0
+          "qps": 35830.0
         },
         {
           "beam": 60,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9299,
-          "qps": 21510.0
+          "qps": 33430.0
         },
         {
           "beam": 65,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9379,
-          "qps": 29840.0
+          "qps": 29310.0
         },
         {
           "beam": 70,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9427,
-          "qps": 28660.0
+          "qps": 30040.0
         },
         {
           "beam": 80,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9527,
-          "qps": 27950.0
+          "recall": 0.9528,
+          "qps": 23370.0
         },
         {
           "beam": 90,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9595,
-          "qps": 26050.0
+          "recall": 0.9596,
+          "qps": 24570.0
         },
         {
           "beam": 100,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9656,
-          "qps": 23420.0
+          "qps": 22760.0
         },
         {
           "beam": 120,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9738,
-          "qps": 20340.0
+          "recall": 0.9739,
+          "qps": 19200.0
         },
         {
           "beam": 140,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9793,
-          "qps": 16690.0
+          "recall": 0.9794,
+          "qps": 17150.0
         },
         {
           "beam": 160,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9831,
-          "qps": 15920.0
+          "qps": 15080.0
         },
         {
           "beam": 180,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9855,
-          "qps": 14720.0
+          "qps": 14090.0
         },
         {
           "beam": 200,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.988,
-          "qps": 13440.0
+          "recall": 0.9881,
+          "qps": 12980.0
         },
         {
           "beam": 225,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9897,
-          "qps": 12350.0
+          "qps": 10880.0
         },
         {
           "beam": 250,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9911,
-          "qps": 11630.0
+          "recall": 0.991,
+          "qps": 10460.0
         },
         {
           "beam": 275,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9922,
-          "qps": 10940.0
+          "qps": 10390.0
         },
         {
           "beam": 300,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9928,
-          "qps": 10280.0
+          "qps": 9801.0
         },
         {
           "beam": 375,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9944,
-          "qps": 9139.0
+          "qps": 8492.0
         },
         {
           "beam": 500,
           "limit": 1000000,
           "dlimit": 64,
-          "recall": 0.9956,
-          "qps": 7780.0
+          "recall": 0.9957,
+          "qps": 7299.0
         },
         {
           "beam": 750,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9963,
-          "qps": 6401.0
+          "qps": 5821.0
         },
         {
           "beam": 1000,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9965,
-          "qps": 5950.0
+          "qps": 5372.0
         },
         {
           "beam": 10,
           "limit": 10,
           "dlimit": 50,
           "recall": 0.1305,
-          "qps": 279900.0
+          "qps": 268400.0
         },
         {
           "beam": 11,
           "limit": 11,
           "dlimit": 55,
           "recall": 0.1657,
-          "qps": 243300.0
+          "qps": 240400.0
         },
         {
           "beam": 12,
           "limit": 12,
           "dlimit": 60,
-          "recall": 0.204,
-          "qps": 220900.0
+          "recall": 0.2039,
+          "qps": 212500.0
         },
         {
           "beam": 13,
           "limit": 13,
           "dlimit": 64,
           "recall": 0.2427,
-          "qps": 201400.0
+          "qps": 194000.0
         },
         {
           "beam": 14,
           "limit": 14,
           "dlimit": 64,
           "recall": 0.2822,
-          "qps": 185900.0
+          "qps": 177600.0
         },
         {
           "beam": 15,
           "limit": 15,
           "dlimit": 64,
           "recall": 0.3222,
-          "qps": 170200.0
+          "qps": 166200.0
         },
         {
           "beam": 16,
           "limit": 16,
           "dlimit": 64,
-          "recall": 0.362,
-          "qps": 151000.0
+          "recall": 0.3619,
+          "qps": 143700.0
         },
         {
           "beam": 17,
           "limit": 17,
           "dlimit": 64,
-          "recall": 0.4001,
-          "qps": 133500.0
+          "recall": 0.4,
+          "qps": 142700.0
         },
         {
           "beam": 18,
           "limit": 18,
           "dlimit": 64,
-          "recall": 0.4364,
-          "qps": 132900.0
+          "recall": 0.4363,
+          "qps": 134400.0
         },
         {
           "beam": 19,
           "limit": 19,
           "dlimit": 64,
-          "recall": 0.4707,
-          "qps": 121000.0
+          "recall": 0.4708,
+          "qps": 119800.0
         },
         {
           "beam": 20,
           "limit": 20,
           "dlimit": 64,
-          "recall": 0.5033,
-          "qps": 123900.0
+          "recall": 0.5034,
+          "qps": 116700.0
         },
         {
           "beam": 21,
           "limit": 21,
           "dlimit": 64,
           "recall": 0.5328,
-          "qps": 117700.0
+          "qps": 111500.0
         },
         {
           "beam": 22,
           "limit": 22,
           "dlimit": 64,
           "recall": 0.5596,
-          "qps": 112400.0
+          "qps": 107000.0
         },
         {
           "beam": 23,
           "limit": 23,
           "dlimit": 64,
           "recall": 0.5853,
-          "qps": 107900.0
+          "qps": 105100.0
         },
         {
           "beam": 24,
           "limit": 24,
           "dlimit": 64,
-          "recall": 0.6078,
-          "qps": 103700.0
+          "recall": 0.6079,
+          "qps": 98650.0
         },
         {
           "beam": 25,
           "limit": 25,
           "dlimit": 64,
-          "recall": 0.6292,
-          "qps": 99090.0
+          "recall": 0.6294,
+          "qps": 92930.0
         },
         {
           "beam": 26,
           "limit": 26,
           "dlimit": 64,
-          "recall": 0.6485,
-          "qps": 91770.0
+          "recall": 0.6487,
+          "qps": 90540.0
         },
         {
           "beam": 28,
           "limit": 28,
           "dlimit": 64,
-          "recall": 0.682,
-          "qps": 88440.0
+          "recall": 0.6821,
+          "qps": 86140.0
         },
         {
           "beam": 30,
           "limit": 30,
           "dlimit": 64,
-          "recall": 0.7104,
-          "qps": 82780.0
+          "recall": 0.7106,
+          "qps": 80520.0
         },
         {
           "beam": 35,
           "limit": 35,
           "dlimit": 64,
-          "recall": 0.7695,
-          "qps": 71060.0
+          "recall": 0.7696,
+          "qps": 67430.0
         },
         {
           "beam": 1000,
           "limit": 1000000,
           "dlimit": 64,
           "recall": 0.9985,
-          "qps": 3095.0
+          "qps": 2822.0
         }
       ]
     }
   ],
   "ours": [
     {
-      "build_s": 26.316054296999937,
+      "build_s": 26.682118497000147,
       "runs": 1,
       "points": [
         {
+          "beam": 10,
+          "recall": 0.7483200000000001,
+          "qps": 62894.78348019244
+        },
+        {
+          "beam": 12,
+          "recall": 0.77691,
+          "qps": 57958.55122027468
+        },
+        {
           "beam": 16,
           "recall": 0.82142,
-          "qps": 16013.895936494533
+          "qps": 48412.38037408454
+        },
+        {
+          "beam": 20,
+          "recall": 0.8518600000000001,
+          "qps": 43436.08273358659
+        },
+        {
+          "beam": 24,
+          "recall": 0.87377,
+          "qps": 39026.090030023006
         },
         {
           "beam": 32,
           "recall": 0.90489,
-          "qps": 10670.240702203071
+          "qps": 32344.53041895531
+        },
+        {
+          "beam": 40,
+          "recall": 0.92496,
+          "qps": 27423.226162287672
+        },
+        {
+          "beam": 48,
+          "recall": 0.9388,
+          "qps": 23876.74058632751
         },
         {
           "beam": 64,
           "recall": 0.95596,
-          "qps": 6791.642704081321
+          "qps": 20096.27461993646
+        },
+        {
+          "beam": 80,
+          "recall": 0.9672700000000001,
+          "qps": 16610.720155478408
+        },
+        {
+          "beam": 96,
+          "recall": 0.97452,
+          "qps": 14486.27628419452
         },
         {
           "beam": 128,
           "recall": 0.98355,
-          "qps": 3768.7749845426674
+          "qps": 11174.45388787176
+        },
+        {
+          "beam": 160,
+          "recall": 0.9885299999999999,
+          "qps": 9831.427038801932
+        },
+        {
+          "beam": 192,
+          "recall": 0.9916200000000001,
+          "qps": 8292.013800147242
         },
         {
           "beam": 256,
           "recall": 0.9948899999999999,
-          "qps": 1954.2060813080448
+          "qps": 6994.29051868305
+        },
+        {
+          "beam": 320,
+          "recall": 0.9964799999999999,
+          "qps": 5914.521102965527
+        },
+        {
+          "beam": 384,
+          "recall": 0.9972799999999999,
+          "qps": 5030.925033292889
         },
         {
           "beam": 512,
           "recall": 0.9982200000000001,
-          "qps": 1022.8198633326832
+          "qps": 4153.895304396721
+        },
+        {
+          "beam": 768,
+          "recall": 0.9988299999999999,
+          "qps": 3024.853259430238
         },
         {
           "beam": 1024,
           "recall": 0.9991400000000001,
-          "qps": 530.7917684449479
+          "qps": 2467.3267524020443
         }
-      ]
+      ],
+      "label": "runs=1"
     },
     {
-      "build_s": 57.14555019199997,
+      "build_s": 61.62910692200012,
       "runs": 3,
       "points": [
         {
+          "beam": 16,
+          "recall": 0.9150200000000001,
+          "qps": 43429.42184117353
+        },
+        {
+          "beam": 32,
+          "recall": 0.96406,
+          "qps": 28300.641964692146
+        },
+        {
           "beam": 64,
           "recall": 0.98759,
-          "qps": 6402.488845122981
+          "qps": 17144.984325961854
+        },
+        {
+          "beam": 128,
+          "recall": 0.9962700000000001,
+          "qps": 10106.15626807203
         },
         {
           "beam": 256,
           "recall": 0.9987299999999999,
-          "qps": 2132.2488195000255
+          "qps": 5976.4517628620515
+        },
+        {
+          "beam": 512,
+          "recall": 0.9992599999999998,
+          "qps": 3628.21947501784
+        }
+      ],
+      "label": "runs=3"
+    }
+  ],
+  "ours_before": [
+    {
+      "build_s": 26.76271262900002,
+      "runs": 1,
+      "points": [
+        {
+          "beam": 10,
+          "recall": 0.7483200000000001,
+          "qps": 19953.759317786855
+        },
+        {
+          "beam": 12,
+          "recall": 0.77691,
+          "qps": 18369.46061888851
+        },
+        {
+          "beam": 16,
+          "recall": 0.82142,
+          "qps": 16251.04502548049
+        },
+        {
+          "beam": 20,
+          "recall": 0.8518600000000001,
+          "qps": 14059.15717396915
+        },
+        {
+          "beam": 24,
+          "recall": 0.87377,
+          "qps": 12744.475375385224
+        },
+        {
+          "beam": 32,
+          "recall": 0.90489,
+          "qps": 10574.991160259666
+        },
+        {
+          "beam": 40,
+          "recall": 0.92496,
+          "qps": 9160.090323327076
+        },
+        {
+          "beam": 48,
+          "recall": 0.9388,
+          "qps": 7905.347334807177
+        },
+        {
+          "beam": 64,
+          "recall": 0.95596,
+          "qps": 6404.342201395591
+        },
+        {
+          "beam": 80,
+          "recall": 0.9672700000000001,
+          "qps": 5369.61521334162
+        },
+        {
+          "beam": 96,
+          "recall": 0.97452,
+          "qps": 4715.719703747406
+        },
+        {
+          "beam": 128,
+          "recall": 0.98355,
+          "qps": 3613.4084265561046
+        },
+        {
+          "beam": 160,
+          "recall": 0.9885299999999999,
+          "qps": 3101.2351555339487
+        },
+        {
+          "beam": 192,
+          "recall": 0.9916200000000001,
+          "qps": 2564.7065663088883
+        },
+        {
+          "beam": 256,
+          "recall": 0.9948899999999999,
+          "qps": 2069.1667692531864
+        },
+        {
+          "beam": 320,
+          "recall": 0.9964799999999999,
+          "qps": 1713.5303048425146
+        },
+        {
+          "beam": 384,
+          "recall": 0.9972799999999999,
+          "qps": 1353.8815103659856
+        },
+        {
+          "beam": 512,
+          "recall": 0.9982200000000001,
+          "qps": 1073.076144871367
+        },
+        {
+          "beam": 768,
+          "recall": 0.9988299999999999,
+          "qps": 677.7193772893814
         },
         {
           "beam": 1024,
-          "recall": 0.9993200000000001,
-          "qps": 529.4182105314212
+          "recall": 0.9991400000000001,
+          "qps": 501.25589971439484
+        }
+      ],
+      "label": "runs=1"
+    },
+    {
+      "build_s": 57.89892158800001,
+      "runs": 3,
+      "points": [
+        {
+          "beam": 16,
+          "recall": 0.9150200000000001,
+          "qps": 16100.93755034687
         },
         {
-          "beam": 4096,
-          "recall": 0.99934,
-          "qps": 122.05089264307712
+          "beam": 32,
+          "recall": 0.96406,
+          "qps": 10528.35044306853
+        },
+        {
+          "beam": 64,
+          "recall": 0.98759,
+          "qps": 6037.946492731384
+        },
+        {
+          "beam": 128,
+          "recall": 0.9962700000000001,
+          "qps": 3396.543638812267
+        },
+        {
+          "beam": 256,
+          "recall": 0.9987299999999999,
+          "qps": 1849.9325269854398
+        },
+        {
+          "beam": 512,
+          "recall": 0.9992599999999998,
+          "qps": 955.1980344323063
         }
-      ]
+      ],
+      "label": "runs=3"
     }
   ]
 }

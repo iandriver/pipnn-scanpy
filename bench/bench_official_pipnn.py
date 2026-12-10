@@ -280,7 +280,9 @@ def plot(res, path):
     ax[0].set_title("Query throughput (Pareto front of each sweep)")
     ax[0].grid(True, which="both", alpha=0.3)
     ax[0].legend()
-    names = [s[0] for s in series]
+    names = [s[0].replace("official C++", "official").replace("this repo, before", "before")
+             .replace("this repo", "now" if res.get("ours_before") else "this repo")
+             for s in series]
     bars = ax[1].bar(names, [s[1]["build_s"] for s in series],
                      color=[s[3] for s in series])
     ax[1].bar_label(bars, fmt="%.1fs", padding=3)

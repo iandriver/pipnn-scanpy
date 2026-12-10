@@ -438,36 +438,66 @@ runner, with the same base vectors, queries and exact ground truth. Both use max
 degree 64 and α = 1.2. The official side is run with the paper's defaults
 (multi-level fanout 10×3, leaves ≤ 1024, bi-directed 2-NN leaves) and with fanout
 10. Each implementation uses its own beam search; recall is scored identically.
-Runner: 4 vCPUs (AMD EPYC 9V45 for SIFT, 9V74 for Tahoe).
+The same job also builds this repo as it was before the beam-search rewrite
+(`BASELINE_SHA`) and runs it first, so "before", "after" and the official code
+are timed on one machine. Runners: 4 vCPUs (AMD EPYC 9V45 for SIFT, Intel Xeon
+Platinum 8573C for Tahoe).
 
 **SIFT-1M** (1M × 128, 10k held-out queries, recall@10):
 
 | | build | q/s @ 0.95 | q/s @ 0.99 | q/s @ 0.995 |
 |---|---|---|---|---|
-| official, paper fanout (10×3) | 24.6s | 33,410 | 16,900 | 11,800 |
-| official, fanout 10 | **8.6s** | 27,950 | 11,630 | 7,780 |
-| this repo, runs=1 | 26.3s | 6,792 | 1,954 | 1,023 |
-| this repo, runs=3 | 57.1s | 6,402 | 2,132 | 2,132 |
+| official, paper fanout (10×3) | 25.1s | 33,630 | 16,560 | 11,600 |
+| official, fanout 10 | **8.9s** | 24,570 | 10,460 | 7,299 |
+| this repo before, runs=1 | 26.8s | 6,404 | 2,565 | 1,714 |
+| this repo before, runs=3 | 57.9s | 10,528 | 3,397 | 3,397 |
+| **this repo now, runs=1** | 26.7s | 20,096 | 8,292 | 5,915 |
+| **this repo now, runs=3** | 61.6s | 28,301 | 10,106 | 10,106 |
 
 **Real cells: Tahoe-100M**, 200k cells, scanpy-style PCA(50), 10k cells as
 queries, recall@15 (self-inclusive):
 
 | | build | q/s @ 0.99 | q/s @ 0.995 | q/s @ 0.999 |
 |---|---|---|---|---|
-| official, paper fanout (10×3) | 7.8s | 56,110 | 48,630 | 30,470 |
-| official, fanout 10 | **2.3s** | 42,900 | 37,730 | 21,590 |
-| this repo, runs=1 | 6.4s | 27,287 | 20,389 | 8,792 |
-| this repo, runs=3 | 15.0s | 13,404 | 13,404 | 13,404 |
+| official, paper fanout (10×3) | 5.0s | 88,610 | 67,250 | 43,980 |
+| official, fanout 10 | **1.4s** | 64,040 | 53,860 | 30,960 |
+| this repo before, runs=1 | 4.8s | 45,741 | 34,544 | 14,382 |
+| this repo before, runs=3 | 11.3s | 46,279 | 46,279 | 34,819 |
+| **this repo now, runs=1** | 4.7s | **118,354** | **86,317** | 40,572 |
+| **this repo now, runs=3** | 11.4s | 117,722 | 117,722 | **85,778** |
 
 ![Official C++ PiPNN vs this implementation on SIFT-1M](bench/official_pipnn_sift.png)
 
 What this shows:
-- **The official implementation is faster on both sides.** At the paper's settings
-  its build matches ours (24.6s vs 26.3s on SIFT-1M). At fanout 10 it builds 3×
-  faster than ours and still answers queries faster.
-- **The bigger gap is query throughput:** 2× at recall 0.99 on real cells, 5–9×
-  on SIFT. Both reach the same top recall (≈0.999 on SIFT, 1.0 on cells), so
-  graph quality is comparable. The difference is the search loop.
+- **The beam-search rewrite made queries 2.5–3.5× faster at equal recall** with
+  identical results (same ids and distances; the graph and build are untouched).
+  On real cells this repo now answers queries 1.3× faster than the official code
+  at recall 0.99–0.995 (runs=1) and 2× faster at 0.999 (runs=3). On SIFT the
+  official code is still ~2× faster at runs=1 and 1.2–1.6× at runs=3.
+- **What the old loop did wrong**, found by reading the official
+  `filtered_beam_search`: it re-scored neighbors it had already scored and
+  rejected (about half of all distance computations), scanned ~2,000 routing
+  pivots per query with single-vector distances (more work than the search
+  itself at small beams), prefetched only one row ahead, and on x86 ran an
+  SSE-only kernel in the portable build. The fixes are in
+  [`beam_search.rs`](crates/pipnn-core/src/search/beam_search.rs) and
+  [`batch_query.rs`](crates/pipnn-core/src/batch_query.rs). ParlayANN's `cut`
+  (1.35) early stop was tried and did nothing here: our beam fills from 16 pivot
+  seeds on the first expansion, so the rule never binds.
+- **The remaining SIFT gap is the graph, not the loop.** Our graph has average
+  degree ~50 (RobustPrune, then every reverse edge added up to R = 64); the
+  official one has 25 (one RobustPrune per point, no separate symmetrize) and
+  still reaches higher recall per beam width, so each query scores about half as
+  many vectors. Re-pruning after symmetrize (α = 1.2) cut degree to 43 and gave
+  +22–28% q/s at equal recall locally for +20% build time; not adopted here
+  because it changes the build output.
+- **Lower fanout is not a build-time lever for us.** Our overlap is already the
+  minimum that works: `fanout=1` (disjoint leaves) builds 2× faster but the graph
+  falls apart (recall 0.17 at beam 64 on SIFT-1M); `fanout=3` costs 1.5× build
+  time and buys ~1.8× q/s at recall 0.99. Build time is linear in replication,
+  ~7s per replica on SIFT-1M versus ~0.8s for the official code (30 replicas in
+  25s), whose leaves are cheaper (≤ 1024 points, bi-directed 2-NN) than ours
+  (≤ 2048 points, all-pairs GEMM + HashPrune).
 - **On real cells the official graph is fully connected** (one component, every
   node reachable from its fixed start node). On an earlier synthetic test of 40
   widely separated Gaussian clusters it split into 9 components and capped at
@@ -477,10 +507,11 @@ What this shows:
   deadlock detection. Linked against it, the official build spent ~46% of its
   time in `absl::GraphCycles` and took 819–1157s on SIFT-1M instead of 24.6s.
 
-This compares index build and external queries, not the scanpy self-kNN graph
-(`self_knn_graph`), which warm-starts each point's search from its build-time
-candidates rather than routing from pivots.
-Results: `bench/official_pipnn_{sift,tahoe}.{json,png}`.
+The scanpy self-kNN path (`self_knn_graph`) uses the same beam search, seeded at
+each point instead of from pivots. On 277k real cells (Apple M5 Pro, 4 threads)
+its query stage went from 4.6s to 1.6s and the whole call from 7.1s to ~4.0s,
+with byte-identical output.
+Results: `bench/official_pipnn_{sift,tahoe}{,_before}.json`, `bench/official_pipnn_{sift,tahoe}.png`.
 
 ### Real-data scale-out: Tahoe-100M (1M–10M cells)
 
