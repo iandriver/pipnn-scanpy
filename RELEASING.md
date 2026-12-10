@@ -13,6 +13,9 @@ Each platform gets three wheels:
 
 A `smoke` job installs each one into its matching interpreter and runs the
 transformer-contract and concurrency tests before anything is published.
+If a smoke job is cancelled because no hosted runner picked it up (macOS arm64
+capacity is sometimes short), use *Re-run failed jobs* on the tag's run; publish
+proceeds once smoke is green.
 
 ## One-time setup
 
