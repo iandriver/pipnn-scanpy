@@ -204,17 +204,25 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           architecture: ${{ matrix.t.arch }}
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.t.artifact == 'sdist'
       - uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.t.artifact }}
           path: dist
-      - name: Install the built wheel
+      - name: Install the built artifact
         shell: bash
         run: |
           ls dist
           python -m pip install --upgrade pip
-          python -m pip install numpy scipy scikit-learn
-          python -m pip install --no-index --no-deps --find-links dist pipnn
+          if [[ "${{ matrix.t.artifact }}" == sdist ]]; then
+            python -m pip install dist/*.tar.gz
+          else
+            # Each artifact holds several flavours (abi3, cp314t, abi3t); let pip
+            # pick by tag, and --no-index so it cannot fall back to PyPI.
+            python -m pip install numpy scipy scikit-learn
+            python -m pip install --no-index --no-deps --find-links dist pipnn
+          fi
       - name: Smoke test
         shell: bash
         run: |
@@ -246,25 +254,17 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           architecture: ${{ matrix.t.arch }}
-      - uses: dtolnay/rust-toolchain@stable
-        if: matrix.t.artifact == 'sdist'
       - uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.t.artifact }}
           path: dist
-      - name: Install the built artifact
+      - name: Install the built wheel
         shell: bash
         run: |
           ls dist
           python -m pip install --upgrade pip
-          if [[ "${{ matrix.t.artifact }}" == sdist ]]; then
-            python -m pip install dist/*.tar.gz
-          else
-            # Each artifact holds several flavours (abi3, cp314t, abi3t); let pip
-            # pick by tag, and --no-index so it cannot fall back to PyPI.
-            python -m pip install numpy scipy scikit-learn
-            python -m pip install --no-index --no-deps --find-links dist pipnn
-          fi
+          python -m pip install numpy scipy scikit-learn
+          python -m pip install --no-index --no-deps --find-links dist pipnn
       - name: Smoke test
         shell: bash
         run: |
