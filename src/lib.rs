@@ -9,6 +9,7 @@ use numpy::{IntoPyArray, PyArray1, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+use pipnn_core::metric::normalize_in_place;
 use pipnn_core::{
     build_index, build_index_with_cands, knn_query, knn_self_bruteforce, knn_self_graph,
     knn_self_hnsw, knn_self_reservoir, BuildParams, Dataset, HnswParams, Metric, Quant,
@@ -395,6 +396,14 @@ impl PiPNNIndex {
                 None => run(),
             }
         });
+        // Store the rows the graph was built on (Dataset::new normalizes a copy
+        // for cosine), so queries can use them as-is.
+        let mut base = base;
+        if metric.needs_normalize() {
+            for row in base.chunks_mut(d.max(1)) {
+                normalize_in_place(row);
+            }
+        }
         Ok(PiPNNIndex {
             base,
             n,
@@ -422,11 +431,21 @@ impl PiPNNIndex {
                 self.d
             )));
         }
-        let qflat: Vec<f32> = qarr.iter().copied().collect();
+        // Borrow C-contiguous queries in place; copy anything else.
+        let qcopy: Vec<f32>;
+        let qflat: &[f32] = match queries.as_slice() {
+            Ok(sl) => sl,
+            Err(_) => {
+                qcopy = qarr.iter().copied().collect();
+                &qcopy
+            }
+        };
         let sp = SearchParams { beam_l };
         let knn = py.detach(|| {
-            let data = Dataset::new(&self.base, self.n, self.d, self.metric);
-            knn_query(&data, &self.graph, &qflat, n_q, n_neighbors, &sp)
+            // `base` is already prepared (normalized for cosine) and the search
+            // doesn't use row norms, so skip Dataset::new's O(n·d) setup.
+            let data = Dataset::prepared(&self.base, self.n, self.d, self.metric);
+            knn_query(&data, &self.graph, qflat, n_q, n_neighbors, &sp)
         });
         Ok((
             knn.indices.into_pyarray(py),

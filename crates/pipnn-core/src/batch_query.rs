@@ -159,6 +159,11 @@ pub fn knn_self_reservoir(
     }
 }
 
+/// Queries routed per GEMM block (see [`knn_query`]).
+const QUERY_BLOCK: usize = 64;
+/// Pivots kept from the GEMM routing scores and re-scored exactly.
+const ROUTE_RERANK: usize = 32;
+
 /// k-NN for an *external* query set against a built index (the ANN-benchmark
 /// path: held-out queries, not self-kNN).
 ///
@@ -167,9 +172,16 @@ pub fn knn_self_reservoir(
 /// single far entry medoid navigates the (locally-built) graph poorly. Instead
 /// we route each query coarsely — IVF-style — to a small set of **pivots** (a
 /// deterministic stride sample of base points): the query's nearest pivots seed
-/// the beam near its neighborhood, then [`beam_search`] refines. `n_pivots`
-/// trades routing cost for entry quality; `beam_l` trades search time for
-/// recall (the two recall knobs alongside the build-side `runs`).
+/// the beam near its neighborhood, then [`beam_search`] refines. `beam_l`
+/// trades search time for recall (alongside the build-side `runs`).
+///
+/// Routing is batched: each block of [`QUERY_BLOCK`] queries is scored against
+/// all pivots with one GEMM (`‖p‖² − 2·q·p`, the query norm being constant per
+/// row), the best [`ROUTE_RERANK`] are re-scored with the exact kernel, and the
+/// nearest 16 of those seed the beam. This picks the same seeds as an exact scan
+/// of every pivot (rounding in the GEMM form only matters for pivots far past
+/// the 16th), at a fraction of the cost: per query, a pivot scan of ~2000
+/// distances otherwise costs more than the search itself at small beams.
 ///
 /// Returns `n_q × k` ids + emitted distances (`stride == k`, no self edge).
 pub fn knn_query(
@@ -186,58 +198,111 @@ pub fn knn_query(
     let beam_l = s.beam_l.max(stride);
 
     // Coarse-routing pivots: an evenly-strided (deterministic) sample of base
-    // ids whose nearest `n_seed` to a query seed its beam. The routing scan is
-    // `n_pivots·d` per query, so we keep the set small — enough to land the beam
-    // in the right region (beam_search refines from there), not to be accurate
-    // itself. ~4·√n, capped at 2048, floored at beam_l.
+    // ids whose nearest `n_seed` to a query seed its beam — enough to land the
+    // beam in the right region (beam_search refines from there), not to be
+    // accurate itself. ~4·√n, capped at 2048, floored at beam_l.
     let n_pivots = ((4.0 * (n as f64).sqrt()) as usize)
         .max(beam_l)
         .min(2048)
         .min(n);
     let stridep = (n / n_pivots).max(1);
     let pivots: Vec<Id> = (0..n).step_by(stridep).map(|i| i as Id).collect();
-    let n_seed = 16usize.min(pivots.len());
+    let np = pivots.len();
+    let n_seed = 16usize.min(np);
+    let n_route = ROUTE_RERANK.max(n_seed).min(np);
+    // Pivot rows packed contiguously, plus their squared norms.
+    let mut pmat = vec![0.0f32; np * d];
+    for (j, &p) in pivots.iter().enumerate() {
+        pmat[j * d..(j + 1) * d].copy_from_slice(data.row(p as usize));
+    }
+    let pnorm: Vec<f32> = pmat
+        .chunks(d.max(1))
+        .map(|r| r.iter().map(|&x| x * x).sum())
+        .collect();
 
     let mut indices = vec![0 as Id; n_q * stride];
     let mut distances = vec![0.0f32; n_q * stride];
 
     indices
-        .par_chunks_mut(stride)
-        .zip(distances.par_chunks_mut(stride))
+        .par_chunks_mut(stride * QUERY_BLOCK)
+        .zip(distances.par_chunks_mut(stride * QUERY_BLOCK))
         .enumerate()
-        .map_init(
+        .for_each_init(
             || {
                 (
                     Scratch::new(n),
-                    Vec::<(f32, Id)>::with_capacity(pivots.len()),
+                    vec![0.0f32; QUERY_BLOCK * np],
+                    Vec::<(f32, u32)>::with_capacity(np),
+                    Vec::<Id>::with_capacity(n_seed),
                 )
             },
-            |(scratch, pv), (i, (idx_row, dist_row))| {
-                let q = &queries[i * d..(i + 1) * d];
-                // Nearest `n_seed` pivots → beam seeds (the coarse router).
-                pv.clear();
-                for &p in &pivots {
-                    pv.push((data.sq_dist_to(p as usize, q), p));
+            |(scratch, gram, pv, seeds), (b, (idx_blk, dist_blk))| {
+                let q0 = b * QUERY_BLOCK;
+                let bq = idx_blk.len() / stride.max(1);
+                let qs = &queries[q0 * d..(q0 + bq) * d];
+                // gram[j, p] = q_j · pivot_p   (bq × np, row-major)
+                // SAFETY: qs is bq×d, pmat is np×d (read as d×np), gram holds
+                // QUERY_BLOCK×np ≥ bq×np floats.
+                unsafe {
+                    matrixmultiply::sgemm(
+                        bq,
+                        d,
+                        np,
+                        1.0,
+                        qs.as_ptr(),
+                        d as isize,
+                        1,
+                        pmat.as_ptr(),
+                        1,
+                        d as isize,
+                        0.0,
+                        gram.as_mut_ptr(),
+                        np as isize,
+                        1,
+                    );
                 }
-                if pv.len() > n_seed {
-                    pv.select_nth_unstable_by(n_seed, |a, b| a.0.partial_cmp(&b.0).unwrap());
-                    pv.truncate(n_seed);
-                }
-                let seeds: Vec<Id> = pv.iter().map(|&(_, id)| id).collect();
-                let mut res = beam_search(data, graph, &seeds, q, beam_l, scratch);
-                res.truncate(stride);
-                // Pad short results (tiny graphs) by repeating the last id.
-                while res.len() < stride {
-                    let pad = res.last().copied().unwrap_or((graph.entry, 0.0));
-                    res.push(pad);
-                }
-                for (slot, &(id, d2)) in res.iter().enumerate() {
-                    idx_row[slot] = id;
-                    dist_row[slot] = data.metric.emit(d2);
+                for j in 0..bq {
+                    let q = &qs[j * d..(j + 1) * d];
+                    let g = &gram[j * np..(j + 1) * np];
+                    pv.clear();
+                    pv.extend(
+                        g.iter()
+                            .zip(&pnorm)
+                            .enumerate()
+                            .map(|(p, (&dot, &nn))| (nn - 2.0 * dot, p as u32)),
+                    );
+                    if np > n_route {
+                        pv.select_nth_unstable_by(n_route, |a, b| a.0.total_cmp(&b.0));
+                        pv.truncate(n_route);
+                    }
+                    // Exact distances for the shortlist; keep the nearest n_seed.
+                    for e in pv.iter_mut() {
+                        let id = pivots[e.1 as usize];
+                        *e = (data.sq_dist_to(id as usize, q), id);
+                    }
+                    if pv.len() > n_seed {
+                        pv.select_nth_unstable_by(n_seed, |a, b| a.0.partial_cmp(&b.0).unwrap());
+                        pv.truncate(n_seed);
+                    }
+                    seeds.clear();
+                    seeds.extend(pv.iter().map(|&(_, id)| id));
+
+                    let mut res = beam_search(data, graph, seeds, q, beam_l, scratch);
+                    res.truncate(stride);
+                    // Pad short results (tiny graphs) by repeating the last id.
+                    while res.len() < stride {
+                        let pad = res.last().copied().unwrap_or((graph.entry, 0.0));
+                        res.push(pad);
+                    }
+                    let idx_row = &mut idx_blk[j * stride..(j + 1) * stride];
+                    let dist_row = &mut dist_blk[j * stride..(j + 1) * stride];
+                    for (slot, &(id, d2)) in res.iter().enumerate() {
+                        idx_row[slot] = id;
+                        dist_row[slot] = data.metric.emit(d2);
+                    }
                 }
             },
-        )
-        .for_each(|_| {});
+        );
 
     SelfKnn {
         indices,

@@ -57,7 +57,7 @@ impl Default for BuildParams {
 
 #[derive(Clone, Copy, Debug)]
 pub struct SearchParams {
-    /// Beam width `L` for greedy BeamSearch (≥ k; 100 default).
+    /// Beam width `L` for greedy BeamSearch (≥ k; 64 default).
     pub beam_l: usize,
 }
 
