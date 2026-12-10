@@ -1,8 +1,23 @@
 # Releasing `pipnn` to PyPI
 
-Wheels (abi3, one per platform for Python 3.9+) and an sdist are built and
+Wheels and an sdist are built and
 published by [`.github/workflows/release.yml`](.github/workflows/release.yml) on a
 version tag, using **PyPI Trusted Publishing** (no API token in the repo).
+Each platform gets three wheels:
+
+| Wheel tag | Serves |
+|---|---|
+| `cp39-abi3` | GIL-enabled CPython 3.9+ |
+| `cp314-cp314t` | free-threaded CPython 3.14 |
+| `cp315-abi3.abi3t` | CPython 3.15+, free-threaded and GIL-enabled (PEP 803) |
+
+A `smoke` job installs each one into its matching interpreter and runs the
+transformer-contract and concurrency tests before anything is published.
+macOS wheels for both arches are built on the Intel runner (arm64 is
+cross-compiled), and macOS smoke tests run there too, so the arm64 wheels are not
+exercised on CI; GitHub's arm64 runners were too often unavailable to gate a
+release on. If any job is cancelled because no hosted runner picked it up, use
+*Re-run failed jobs* on the tag's run; publish proceeds once everything is green.
 
 ## One-time setup
 
@@ -42,6 +57,8 @@ builds all artifacts but the publish step is gated on a tag, so nothing uploads.
 ## Build locally
 
 ```bash
-maturin build --release --out dist   # wheel for the current platform
+maturin build --release --out dist                 # wheel for the current platform
+maturin build --release --out dist -i python3.14t  # free-threaded 3.14 wheel
+maturin build --release --out dist -i python3.15   # abi3t wheel (3.15+)
 maturin sdist  --out dist            # source distribution
 ```

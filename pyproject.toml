@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.5,<2.0"]
+requires = ["maturin>=1.14,<2.0"] # 1.14+ tags abi3t wheels; 1.9.4+ sets PYO3_BUILD_EXTENSION_MODULE
 build-backend = "maturin"
 
 [project]
@@ -22,6 +22,7 @@ classifiers = [
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Free Threading :: 3 - Stable",
     "Programming Language :: Rust",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
@@ -46,7 +47,8 @@ bench = ["pynndescent>=0.5", "faiss-cpu>=1.8", "matplotlib>=3.5", "h5py>=3.6"]
 
 [tool.maturin]
 # Mixed Rust/Python layout: pure-Python package lives under python/pipnn,
-# the compiled extension is pipnn._pipnn (abi3, so one wheel serves py3.9+).
+# the compiled extension is pipnn._pipnn. Wheel flavours (see Cargo.toml):
+# cp39-abi3 for GIL-enabled 3.9+, cp314t for free-threaded 3.14, and
+# cp315-abi3t for 3.15+ (free-threaded and GIL-enabled).
 python-source = "python"
 module-name = "pipnn._pipnn"
-features = ["pyo3/extension-module"]
