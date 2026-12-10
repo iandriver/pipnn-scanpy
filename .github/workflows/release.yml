@@ -37,17 +37,14 @@ jobs:
           path: dist
 
   macos:
-    # Native runner per arch (macos-14 jobs were being cancelled before a
-    # runner was assigned). Matches `maturin generate-ci` 1.16.
-    runs-on: ${{ matrix.runner }}
+    # Both arches build on the Intel runner; aarch64 is cross-compiled.
+    # macos-14 is retired, and macos-latest (arm64) jobs were repeatedly
+    # cancelled unassigned ("capacity constraints"), which would stall a release.
+    runs-on: macos-15-intel
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - target: aarch64
-            runner: macos-latest
-          - target: x86_64
-            runner: macos-15-intel
+        target: [aarch64, x86_64]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
