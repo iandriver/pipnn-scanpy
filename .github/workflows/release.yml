@@ -37,11 +37,17 @@ jobs:
           path: dist
 
   macos:
-    runs-on: macos-14
+    # Native runner per arch (macos-14 jobs were being cancelled before a
+    # runner was assigned). Matches `maturin generate-ci` 1.16.
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        target: [aarch64, x86_64]
+        include:
+          - target: aarch64
+            runner: macos-latest
+          - target: x86_64
+            runner: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
