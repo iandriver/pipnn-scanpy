@@ -45,14 +45,22 @@ release on. If any job is cancelled because no hosted runner picked it up, use
    git push origin v0.1.0
    ```
    The workflow builds Linux (x86_64, aarch64) + macOS (arm64, x86_64) + Windows
-   wheels and the sdist, then publishes them to PyPI.
+   wheels and the sdist, then installs each one on its own platform under Python
+   3.9 and 3.14 and runs [`tools/smoke_installed.py`](tools/smoke_installed.py)
+   (extension loads, scanpy graph contract, recall vs brute force, query paths,
+   version matches the tag), and runs the contract and free-threading tests
+   against every wheel flavour. Publishing to PyPI waits for every smoke job to pass,
+   except the macOS arm64 one: arm64 runners are often unavailable, so that job
+   reports without gating (both macOS wheels are built on the Intel runner).
 
 Installs with `uv pip install pipnn` (or `pip install pipnn`) once published.
 
 ## Dry run
 
 Trigger the workflow manually (Actions → *Release to PyPI* → *Run workflow*) — it
-builds all artifacts but the publish step is gated on a tag, so nothing uploads.
+builds and smoke-tests all artifacts but the publish step is gated on a tag, so
+nothing uploads. To smoke-test a wheel locally, install it into a fresh
+environment and run `python tools/smoke_installed.py` from outside the repo.
 
 ## Build locally
 

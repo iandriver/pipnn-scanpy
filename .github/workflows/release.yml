@@ -175,9 +175,107 @@ jobs:
         working-directory: tests
         run: python -m pytest test_transformer_contract.py test_free_threading.py -q
 
+  # Install each built artifact on its own platform, oldest and newest
+  # GIL-enabled Python, and exercise it end to end (tools/smoke_installed.py:
+  # recall vs brute force, transform() on new data, the index API) before
+  # anything can publish. Complements `smoke` above, which runs the contract and
+  # free-threading tests; this one also covers Linux aarch64 and the sdist. Each wheel runs on a native runner for its arch;
+  # Linux is pinned to 24.04 because ubuntu-latest (26.04) has no Python 3.9.
+  smoke-installed:
+    name: Smoke ${{ matrix.t.artifact }} py${{ matrix.python }}
+    needs: [linux, macos, windows, sdist]
+    runs-on: ${{ matrix.t.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.14"]
+        t:
+          - { os: ubuntu-24.04,     artifact: wheels-linux-x86_64,  arch: x64 }
+          - { os: ubuntu-24.04-arm, artifact: wheels-linux-aarch64, arch: arm64 }
+          - { os: macos-15-intel,   artifact: wheels-macos-x86_64,  arch: x64 }
+          - { os: windows-latest,   artifact: wheels-windows,       arch: x64 }
+          - { os: ubuntu-24.04,     artifact: sdist,                arch: x64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/smoke_installed.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: ${{ matrix.t.arch }}
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.t.artifact == 'sdist'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.t.artifact }}
+          path: dist
+      - name: Install the built artifact
+        shell: bash
+        run: |
+          ls dist
+          python -m pip install --upgrade pip
+          if [[ "${{ matrix.t.artifact }}" == sdist ]]; then
+            python -m pip install dist/*.tar.gz
+          else
+            # Each artifact holds several flavours (abi3, cp314t, abi3t); let pip
+            # pick by tag, and --no-index so it cannot fall back to PyPI.
+            python -m pip install numpy scipy scikit-learn
+            python -m pip install --no-index --no-deps --find-links dist pipnn
+          fi
+      - name: Smoke test
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          args=()  # on a tag, also check the installed version matches it
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then args+=("$GITHUB_REF_NAME"); fi
+          python "$GITHUB_WORKSPACE/tools/smoke_installed.py" "${args[@]}"
+
+  # The macOS arm64 wheel can only be tested on an arm64 runner, and those are
+  # often unavailable ("capacity constraints"), so this job reports but does not
+  # gate publishing. The wheel is cross-compiled from the same source as the
+  # x86_64 one, which smoke-installed tests.
+  smoke-macos-arm64:
+    name: Smoke ${{ matrix.t.artifact }} py${{ matrix.python }} (non-gating)
+    needs: [macos]
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.14"]
+        t:
+          - { artifact: wheels-macos-aarch64, arch: arm64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/smoke_installed.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: ${{ matrix.t.arch }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.t.artifact }}
+          path: dist
+      - name: Install the built wheel
+        shell: bash
+        run: |
+          ls dist
+          python -m pip install --upgrade pip
+          python -m pip install numpy scipy scikit-learn
+          python -m pip install --no-index --no-deps --find-links dist pipnn
+      - name: Smoke test
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          args=()  # on a tag, also check the installed version matches it
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then args+=("$GITHUB_REF_NAME"); fi
+          python "$GITHUB_WORKSPACE/tools/smoke_installed.py" "${args[@]}"
+
   publish:
     name: Publish to PyPI
-    needs: [linux, macos, windows, sdist, smoke]
+    needs: [linux, macos, windows, sdist, smoke, smoke-installed]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     environment: pypi
