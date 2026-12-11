@@ -1,6 +1,6 @@
 [package]
 name = "pipnn"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "PiPNN: ultra-scalable graph-based nearest neighbor indexing for single-cell data"
 license = "MIT"
