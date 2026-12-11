@@ -210,17 +210,20 @@ def graph_connectivity(path, gt):
 
 # ---------------------------------------------------------------- ours
 
-def run_ours(base, query, gt, k, runs, beams):
+def run_ours(base, query, gt, k, runs, beams, reprune=False):
     from pipnn import PiPNNIndex
 
+    kw = {"reprune": True} if reprune else {}
+    label = f"runs={runs}" + (" reprune" if reprune else "")
     tb = time.perf_counter()
-    idx = PiPNNIndex(base, runs=runs, random_state=0)
+    idx = PiPNNIndex(base, runs=runs, random_state=0, **kw)
     build = time.perf_counter() - tb
-    info = {"build_s": build, "runs": runs, "points": [], "label": f"runs={runs}"}
+    info = {"build_s": build, "runs": runs, "points": [], "label": label,
+            "reprune": bool(reprune)}
     for attr in ("avg_degree", "max_degree"):
         if hasattr(idx, attr):
             info[attr] = float(getattr(idx, attr))
-    print(f"  [ours runs={runs} build {build:.2f}s]", flush=True)
+    print(f"  [ours {label} build {build:.2f}s]", flush=True)
     for bl in beams:
         fn = lambda bl=bl: idx.query(query, n_neighbors=k, beam_L=bl)[0]
         fn()
@@ -231,7 +234,7 @@ def run_ours(base, query, gt, k, runs, beams):
             best = min(best, time.perf_counter() - t)
         r = recall(np.asarray(ids), gt, k)
         info["points"].append({"beam": bl, "recall": r, "qps": len(query) / best})
-        print(f"  ours runs={runs} beam_L={bl:5d} | recall={r:.4f} | "
+        print(f"  ours {label} beam_L={bl:5d} | recall={r:.4f} | "
               f"{len(query) / best:9.0f} q/s", flush=True)
     return info
 
@@ -266,9 +269,10 @@ def plot(res, path):
     gcols = ["#9aa5b1", "#6b7785"]
     for i, o in enumerate(res.get("ours_before", [])):
         series.append((f"this repo, before\n(runs={o['runs']})", o, "o--", gcols[i % 2]))
-    cols = ["#2a9d8f", "#1d7268", "#155d55"]
+    cols = ["#2a9d8f", "#1d7268", "#264653", "#5e548e"]
     for i, o in enumerate(res["ours"]):
-        series.append((f"this repo\n(runs={o['runs']})", o, "o-", cols[i % 3]))
+        lab = o.get("label", f"runs={o['runs']}")
+        series.append((f"this repo\n({lab})", o, "o-", cols[i % 4]))
     for name, s, mk, col in series:
         f = pareto(s["points"])
         ax[0].plot([p["recall"] for p in f], [p["qps"] for p in f], mk, color=col,
@@ -315,6 +319,8 @@ def main():
     ap.add_argument("--skip-ours", action="store_true")
     ap.add_argument("--skip-official", action="store_true",
                     help="only run this repo's arms (e.g. against an older build)")
+    ap.add_argument("--reprune", action="store_true",
+                    help="also run this repo with reprune=True (runs=1 and 3)")
     ap.add_argument("--tag", default="",
                     help="suffix for the output files, e.g. 'before'")
     args = ap.parse_args()
@@ -361,8 +367,12 @@ def main():
         print("\nthis repo (PiPNNIndex):", flush=True)
         fine = [10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256,
                 320, 384, 512, 768, 1024]
+        coarse = [16, 32, 64, 128, 256, 512]
         res["ours"] = [run_ours(base, query, gt, k, 1, fine),
-                       run_ours(base, query, gt, k, 3, [16, 32, 64, 128, 256, 512])]
+                       run_ours(base, query, gt, k, 3, coarse)]
+        if args.reprune:
+            res["ours"] += [run_ours(base, query, gt, k, 1, fine, reprune=True),
+                            run_ours(base, query, gt, k, 3, coarse, reprune=True)]
     before = HERE / f"official_pipnn_{args.dataset}_before.json"
     if not args.tag and before.exists():
         res["ours_before"] = json.load(open(before))["ours"]
@@ -371,7 +381,7 @@ def main():
         return "      n/a" if v is None else f"{v:9.0f}"
     arms = [(f"official[{o['name']}]", o) for o in res["official"]] + \
            [(f"before runs={o['runs']}", o) for o in res.get("ours_before", [])] + \
-           [(f"ours runs={o['runs']}", o) for o in res["ours"]]
+           [(f"ours {o.get('label', 'runs=%d' % o['runs'])}", o) for o in res["ours"]]
     print("\nsummary:")
     print("  build: " + " | ".join(f"{n} {o['build_s']:.2f}s" for n, o in arms))
     for target in (0.90, 0.95, 0.99, 0.995, 0.999):

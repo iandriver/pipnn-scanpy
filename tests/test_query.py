@@ -64,3 +64,17 @@ def test_query_dim_mismatch_raises(base_query):
     X, Q = base_query
     with pytest.raises(Exception):
         PiPNNIndex(X, random_state=0).query(Q[:, :10], n_neighbors=5, beam_L=64)
+
+
+def test_reprune_flag(base_query):
+    """reprune is opt-in: default output unchanged, flagged build still accurate."""
+    X, Q = base_query
+    k = 10
+    a, _ = query_knn(X, Q, n_neighbors=k, beam_L=256, random_state=0)
+    b, _ = query_knn(X, Q, n_neighbors=k, beam_L=256, random_state=0, reprune=False)
+    assert np.array_equal(a, b)
+    c, _ = query_knn(X, Q, n_neighbors=k, beam_L=256, random_state=0, reprune=True)
+    c2 = PiPNNIndex(X, random_state=0, reprune=True).query(Q, n_neighbors=k, beam_L=256)[0]
+    assert np.array_equal(c, c2)
+    _, gt = NearestNeighbors(n_neighbors=k).fit(X).kneighbors(Q)
+    assert _recall(c, gt, k) >= 0.80

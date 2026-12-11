@@ -484,13 +484,16 @@ What this shows:
   [`batch_query.rs`](crates/pipnn-core/src/batch_query.rs). ParlayANN's `cut`
   (1.35) early stop was tried and did nothing here: our beam fills from 16 pivot
   seeds on the first expansion, so the rule never binds.
-- **The remaining SIFT gap is the graph, not the loop.** Our graph has average
+- **Graph degree is not the main remaining SIFT gap.** Our graph has average
   degree ~50 (RobustPrune, then every reverse edge added up to R = 64); the
-  official one has 25 (one RobustPrune per point, no separate symmetrize) and
-  still reaches higher recall per beam width, so each query scores about half as
-  many vectors. Re-pruning after symmetrize (α = 1.2) cut degree to 43 and gave
-  +22–28% q/s at equal recall locally for +20% build time; not adopted here
-  because it changes the build output.
+  official one has 25 (one RobustPrune per point, no separate symmetrize). The
+  opt-in `reprune=True` build option RobustPrunes each node's merged out+reverse
+  list again (SIFT-1M degree 49.7 → 45.0, Tahoe cells 31.5 → 24.9). On x86 CI
+  ([run 48611645134](https://github.com/iandriver/pipnn-scanpy/actions/runs/48611645134))
+  it gave +3–16% q/s at equal recall for +12–45% build time, and the official
+  code stayed ~2.4× faster on SIFT at runs=1; on Apple M5 the query gain was
+  within noise. It is off by default: worth it only for a persistent index that
+  serves many queries.
 - **Lower fanout is not a build-time lever for us.** Our overlap is already the
   minimum that works: `fanout=1` (disjoint leaves) builds 2× faster but the graph
   falls apart (recall 0.17 at beam 64 on SIFT-1M); `fanout=3` costs 1.5× build

@@ -22,6 +22,9 @@ class PiPNNIndex:
         ids, dists = idx.query(queries, n_neighbors=10, beam_L=256)
 
     ``runs`` is the build-side recall knob; ``beam_L`` the search-side one.
+    ``reprune=True`` re-runs RobustPrune after adding reverse edges: a sparser
+    graph for a 20-30% slower build; measured q/s at equal recall is about the
+    same as the default, so it is off by default.
     """
 
     def __init__(
@@ -39,13 +42,14 @@ class PiPNNIndex:
         runs: int = 1,
         n_jobs: int = -1,
         random_state: int = 0,
+        reprune: bool = False,
     ):
         X = np.ascontiguousarray(X, dtype=np.float32)
         n_jobs = 0 if n_jobs in (None, -1) else int(n_jobs)
         self._idx = _pipnn.PiPNNIndex(
             X, str(metric), int(m), int(l_max), int(R), float(alpha),
             int(fanout), int(c_min), int(c_max), int(runs), int(n_jobs),
-            int(random_state),
+            int(random_state), bool(reprune),
         )
 
     def query(self, queries, n_neighbors: int = 10, *, beam_L: int = 64):
@@ -72,6 +76,7 @@ def self_knn_graph(
     runs: int = 1,
     n_jobs: int = -1,
     random_state: int = 0,
+    reprune: bool = False,
 ):
     """Build the index over ``X`` and return ``(indices, distances)`` arrays.
 
@@ -87,7 +92,7 @@ def self_knn_graph(
     indices, distances, stride = _pipnn.build_and_self_knn(
         X, int(n_neighbors), str(metric), int(m), int(l_max), int(R),
         float(alpha), int(beam_L), int(fanout), int(c_min), int(c_max),
-        int(runs), int(n_jobs), int(random_state),
+        int(runs), int(n_jobs), int(random_state), bool(reprune),
     )
     return indices.reshape(n, stride), distances.reshape(n, stride)
 
@@ -109,6 +114,7 @@ def query_knn(
     runs: int = 1,
     n_jobs: int = -1,
     random_state: int = 0,
+    reprune: bool = False,
 ):
     """Build a PiPNN index over base ``X`` and query an external ``queries`` set.
 
@@ -123,6 +129,6 @@ def query_knn(
     indices, distances, stride = _pipnn.build_and_query(
         X, Q, int(n_neighbors), str(metric), int(m), int(l_max), int(R),
         float(alpha), int(beam_L), int(fanout), int(c_min), int(c_max),
-        int(runs), int(n_jobs), int(random_state),
+        int(runs), int(n_jobs), int(random_state), bool(reprune),
     )
     return indices.reshape(n_q, stride), distances.reshape(n_q, stride)

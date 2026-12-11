@@ -28,7 +28,7 @@ use pipnn_core::{
 #[pyo3(signature = (
     x, n_neighbors, metric="euclidean",
     m=12, l_max=64, r=64, alpha=1.2, beam_l=64,
-    fanout=2, c_min=256, c_max=2048, runs=1, n_jobs=0, seed=0,
+    fanout=2, c_min=256, c_max=2048, runs=1, n_jobs=0, seed=0, reprune=false,
 ))]
 fn build_and_self_knn<'py>(
     py: Python<'py>,
@@ -46,6 +46,7 @@ fn build_and_self_knn<'py>(
     runs: usize,
     n_jobs: usize,
     seed: u64,
+    reprune: bool,
 ) -> PyResult<(Bound<'py, PyArray1<u32>>, Bound<'py, PyArray1<f32>>, usize)> {
     let metric = Metric::parse(metric)
         .ok_or_else(|| PyValueError::new_err(format!("unsupported metric: {metric}")))?;
@@ -78,6 +79,7 @@ fn build_and_self_knn<'py>(
         c_max,
         runs,
         seed,
+        reprune,
     };
     let sp = SearchParams { beam_l };
 
@@ -228,7 +230,7 @@ fn hnsw_self_knn<'py>(
 #[pyo3(signature = (
     x, queries, n_neighbors, metric="euclidean",
     m=12, l_max=64, r=64, alpha=1.2, beam_l=64,
-    fanout=2, c_min=256, c_max=2048, runs=1, n_jobs=0, seed=0,
+    fanout=2, c_min=256, c_max=2048, runs=1, n_jobs=0, seed=0, reprune=false,
 ))]
 fn build_and_query<'py>(
     py: Python<'py>,
@@ -247,6 +249,7 @@ fn build_and_query<'py>(
     runs: usize,
     n_jobs: usize,
     seed: u64,
+    reprune: bool,
 ) -> PyResult<(Bound<'py, PyArray1<u32>>, Bound<'py, PyArray1<f32>>, usize)> {
     let metric = Metric::parse(metric)
         .ok_or_else(|| PyValueError::new_err(format!("unsupported metric: {metric}")))?;
@@ -277,6 +280,7 @@ fn build_and_query<'py>(
         c_max,
         runs,
         seed,
+        reprune,
     };
     let sp = SearchParams { beam_l };
 
@@ -343,7 +347,7 @@ impl PiPNNIndex {
     #[pyo3(signature = (
         x, metric="euclidean",
         m=12, l_max=64, r=64, alpha=1.2,
-        fanout=2, c_min=256, c_max=2048, runs=1, n_jobs=0, seed=0,
+        fanout=2, c_min=256, c_max=2048, runs=1, n_jobs=0, seed=0, reprune=false,
     ))]
     fn new(
         py: Python<'_>,
@@ -359,6 +363,7 @@ impl PiPNNIndex {
         runs: usize,
         n_jobs: usize,
         seed: u64,
+        reprune: bool,
     ) -> PyResult<Self> {
         let metric = Metric::parse(metric)
             .ok_or_else(|| PyValueError::new_err(format!("unsupported metric: {metric}")))?;
@@ -379,6 +384,7 @@ impl PiPNNIndex {
             c_max,
             runs,
             seed,
+            reprune,
         };
         let pool = if n_jobs > 0 {
             rayon::ThreadPoolBuilder::new()

@@ -56,6 +56,10 @@ class PiPNNTransformer(TransformerMixin, BaseEstimator):
     random_state : int
         Seed for the RNG (ball carving + LSH hyperplanes). Builds are
         deterministic given a fixed seed.
+    reprune : bool
+        Opt-in: RobustPrune again after adding reverse edges. Gives a sparser
+        graph for a 20-30% slower build; measured search speed at equal recall
+        is about the same as the default. Default off.
     """
 
     def __init__(
@@ -74,6 +78,7 @@ class PiPNNTransformer(TransformerMixin, BaseEstimator):
         runs: int = 1,
         n_jobs: int = -1,
         random_state: int = 0,
+        reprune: bool = False,
     ):
         # sklearn contract: __init__ only stores args verbatim, no validation.
         self.n_neighbors = n_neighbors
@@ -89,6 +94,7 @@ class PiPNNTransformer(TransformerMixin, BaseEstimator):
         self.runs = runs
         self.n_jobs = n_jobs
         self.random_state = random_state
+        self.reprune = reprune
 
     # -- sklearn estimator API -------------------------------------------------
 
@@ -116,6 +122,7 @@ class PiPNNTransformer(TransformerMixin, BaseEstimator):
             int(self.runs),
             int(n_jobs),
             int(self.random_state),
+            bool(self.reprune),
         )
 
         self._indices = indices

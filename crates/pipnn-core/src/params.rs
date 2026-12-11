@@ -36,6 +36,14 @@ pub struct BuildParams {
     pub runs: usize,
     /// RNG seed (determinism / history-independence checks).
     pub seed: u64,
+    /// Opt-in: after adding reverse edges, RobustPrune every node's merged
+    /// (out + reverse) list again with `alpha` instead of only keeping its `r`
+    /// closest when it overflows. Drops redundant same-direction edges (mean
+    /// degree SIFT-1M 49.7 → 45.0, 277k cells 31.5 → 24.9) for a 20–30% slower
+    /// build. With the seen-set beam search this measured within noise of the
+    /// default at equal recall, so it stays off; existing graphs (and
+    /// `seed`-reproducible results) are unchanged.
+    pub reprune: bool,
 }
 
 impl Default for BuildParams {
@@ -51,6 +59,7 @@ impl Default for BuildParams {
             c_max: 2048,
             runs: 1,
             seed: 0,
+            reprune: false,
         }
     }
 }
