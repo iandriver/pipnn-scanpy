@@ -1,6 +1,6 @@
 [package]
 name = "pipnn"
-version = "0.1.1"
+version = "0.2.1"
 edition = "2021"
 description = "PiPNN: ultra-scalable graph-based nearest neighbor indexing for single-cell data"
 license = "MIT"
@@ -13,8 +13,14 @@ path = "src/lib.rs"
 
 [dependencies]
 pipnn-core = { path = "crates/pipnn-core" }
-pyo3 = { version = "0.27", features = ["extension-module", "abi3-py39"] }
-numpy = "0.27"
+# Stable ABIs: `abi3-py39` gives one wheel for GIL-enabled CPython 3.9+;
+# `abi3t-py315` gives one wheel for CPython 3.15+ (free-threaded AND GIL builds,
+# PEP 803). A free-threaded 3.14t interpreter gets a version-specific cp314t
+# extension. Linking against libpython is disabled by maturin via
+# PYO3_BUILD_EXTENSION_MODULE (maturin >= 1.9.4), so the old `extension-module`
+# feature is no longer needed and plain `cargo build` / `cargo test` link.
+pyo3 = { version = "0.30", features = ["abi3-py39", "abi3t-py315"] }
+numpy = "0.30"
 rayon = "1.10"
 
 [workspace]

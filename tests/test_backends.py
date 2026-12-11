@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.sparse import csr_matrix
+from scipy.sparse import issparse
 from sklearn.neighbors import NearestNeighbors
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bench"))
@@ -34,7 +34,9 @@ def test_csr_contract(name, make, data):
     k = 15
     g = make().fit_transform(data)
     n = data.shape[0]
-    assert isinstance(g, csr_matrix)
+    # Either sparse class is fine for scanpy: pynndescent >= 0.8 returns a
+    # csr_array, the other backends a csr_matrix.
+    assert issparse(g) and g.format == "csr", f"{name}: expected CSR, got {type(g)}"
     assert g.shape == (n, n)
     counts = np.diff(g.indptr)
     assert np.all(counts == k + 1), f"{name}: expected k+1 entries/row"

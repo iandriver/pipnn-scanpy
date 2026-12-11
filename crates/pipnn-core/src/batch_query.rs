@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use crate::bruteforce::SelfKnn;
 use crate::dataset::{Dataset, Id};
 use crate::graph::Graph;
+use crate::metric::normalize_in_place;
 use crate::params::SearchParams;
 use crate::search::{beam_search, Scratch};
 
@@ -195,6 +196,18 @@ pub fn knn_query(
     let d = data.d;
     let n = data.n;
     let stride = k.min(n.max(1));
+
+    // Cosine: base rows were L2-normalized at ingest, so queries must be too —
+    // otherwise distances come out as ‖q−b‖ against unit b, not 1 − cos.
+    let normalized: Vec<f32>;
+    let queries: &[f32] = if data.metric.needs_normalize() {
+        let mut v = queries[..n_q * d].to_vec();
+        v.chunks_mut(d.max(1)).for_each(normalize_in_place);
+        normalized = v;
+        &normalized
+    } else {
+        queries
+    };
     let beam_l = s.beam_l.max(stride);
 
     // Coarse-routing pivots: an evenly-strided (deterministic) sample of base
@@ -308,5 +321,45 @@ pub fn knn_query(
         indices,
         distances,
         stride,
+    }
+}
+
+#[cfg(test)]
+mod cosine_query_tests {
+    use super::*;
+    use crate::metric::Metric;
+
+    /// Regression: external cosine queries were not L2-normalized, so emitted
+    /// distances were ‖q − b̂‖ instead of 1 − cos(q, b). Scaling a query must
+    /// not change its cosine neighbours or distances.
+    #[test]
+    fn cosine_query_is_scale_invariant_and_in_cosine_units() {
+        let (n, d) = (400usize, 8usize);
+        let mut base = Vec::with_capacity(n * d);
+        let mut s = 12345u64;
+        for _ in 0..n * d {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            base.push(((s >> 33) as f32 / (1u64 << 31) as f32) - 0.5);
+        }
+        let data = Dataset::new(&base, n, d, Metric::Cosine);
+        // Exhaustive graph so search is exact and the test isolates distances.
+        let adj: Vec<Vec<Id>> = (0..n)
+            .map(|i| (0..n as Id).filter(|&j| j as usize != i).collect())
+            .collect();
+        let graph = Graph::from_adjacency(adj, 0);
+        let q: Vec<f32> = base[..d].to_vec();
+        let q_scaled: Vec<f32> = q.iter().map(|x| x * 7.5).collect();
+        let sp = SearchParams { beam_l: 32 };
+        let a = knn_query(&data, &graph, &q, 1, 5, &sp);
+        let b = knn_query(&data, &graph, &q_scaled, 1, 5, &sp);
+        assert_eq!(a.indices, b.indices);
+        for (x, y) in a.distances.iter().zip(&b.distances) {
+            assert!((x - y).abs() < 1e-5, "{x} vs {y}");
+        }
+        // Query 0 is base row 0: nearest is itself at cosine distance ~0,
+        // and every cosine distance lies in [0, 2].
+        assert_eq!(a.indices[0], 0);
+        assert!(a.distances[0].abs() < 1e-5);
+        assert!(a.distances.iter().all(|&x| (0.0..=2.0).contains(&x)));
     }
 }
