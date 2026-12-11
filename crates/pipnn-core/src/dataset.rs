@@ -48,6 +48,20 @@ impl<'a> Dataset<'a> {
         }
     }
 
+    /// Wrap rows that are already in search form (normalized for cosine) without
+    /// copying or computing row norms. For graph search only: `sq_norms` is
+    /// empty, so the GEMM build paths must not be given this dataset.
+    pub fn prepared(data: &'a [f32], n: usize, d: usize, metric: Metric) -> Self {
+        assert_eq!(data.len(), n * d, "data length must equal n*d");
+        Dataset {
+            data: Cow::Borrowed(data),
+            n,
+            d,
+            metric,
+            sq_norms: Vec::new(),
+        }
+    }
+
     #[inline]
     pub fn row(&self, i: usize) -> &[f32] {
         let start = i * self.d;
@@ -63,10 +77,37 @@ impl<'a> Dataset<'a> {
     /// graph-neighbor loads in BeamSearch). No-op on unsupported targets.
     #[inline(always)]
     pub fn prefetch_row(&self, i: usize) {
-        let ptr = unsafe { self.data.as_ptr().add(i * self.d) };
+        Self::prefetch_ptr(unsafe { self.data.as_ptr().add(i * self.d) } as *const u8);
+    }
+
+    /// Prefetch every cache line of row `i` (up to 1 KB; the hardware
+    /// prefetcher streams the rest of longer rows). Used when a batch of rows
+    /// is about to be scored, so their loads overlap.
+    #[inline(always)]
+    pub fn prefetch_row_full(&self, i: usize) {
+        let bytes = self.d * std::mem::size_of::<f32>();
+        if bytes == 0 {
+            return;
+        }
+        let base = unsafe { (self.data.as_ptr() as *const u8).add(i * bytes) };
+        let span = bytes.min(1024);
+        let mut off = 0;
+        while off < span {
+            Self::prefetch_ptr(unsafe { base.add(off) });
+            off += 64;
+        }
+        // A row that isn't line-aligned can spill into one more line.
+        Self::prefetch_ptr(unsafe { base.add(span - 1) });
+    }
+
+    /// Prefetch the cache line holding `ptr` into L1 (no-op on other targets).
+    #[inline(always)]
+    pub fn prefetch_ptr(ptr: *const u8) {
         #[cfg(target_arch = "x86_64")]
         unsafe {
-            core::arch::x86_64::_mm_prefetch::<{ core::arch::x86_64::_MM_HINT_T0 }>(ptr as *const i8);
+            core::arch::x86_64::_mm_prefetch::<{ core::arch::x86_64::_MM_HINT_T0 }>(
+                ptr as *const i8,
+            );
         }
         #[cfg(target_arch = "aarch64")]
         unsafe {

@@ -1,0 +1,190 @@
+name: Official PiPNN cross-check (x86)
+
+# Builds the authors' official C++ PiPNN (ParAlg/PiPNN, on ParlayANN) and this
+# repo's Rust PiPNN on the same x86_64 runner, then runs
+# bench/bench_official_pipnn.py: same data, same queries, same exact ground
+# truth, build time + recall-vs-QPS. The official code uses AVX2 intrinsics, so
+# it cannot run on the arm64 dev machine.
+#
+# Manual: Actions tab -> this workflow -> Run, or `gh workflow run`. Also runs on
+# pushes to the listed branches, so it can be exercised before the file reaches
+# the default branch.
+#
+# Before/after: the job also builds this repo at BASELINE_SHA into a second
+# venv and runs the harness against it first (--skip-official --tag before), so
+# the old build, the new build and the official code are timed on one runner.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "sift (held-out queries, recall@10) or synth50 (self-queries, recall@15)"
+        type: choice
+        options: [sift, synth50, tahoe]
+        default: sift
+      n_sub:
+        description: "sift: subsample base (0 = full 1M); synth50/tahoe: number of cells"
+        type: string
+        default: "0"
+      args:
+        description: "extra harness args, e.g. --config 'f10:-fanout 10 -fanout_scheme 10'"
+        type: string
+        default: ""
+  push:
+    branches: [official-pipnn-compare, search-speedup]
+    paths:
+      - .github/workflows/official-pipnn-x86.yml
+      - bench/bench_official_pipnn.py
+      - bench/tahoe_prep.py
+      - crates/pipnn-core/src/**
+      - src/**
+
+env:
+  # Pinned so a re-run measures the same official code.
+  OFFICIAL_SHA: 443a328dc71a3b7be753d52ca2b3c9a4ba77f3fd
+  # This repo before the beam-search speedups (official-pipnn-compare tip).
+  BASELINE_SHA: 1c963fc3121496e3bf41bfb0c0be78e023ee360e
+
+jobs:
+  crosscheck:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ github.event_name == 'push'
+          && fromJSON('[{"dataset":"sift","n_sub":"0","args":"--profile paper --config paper --config f10:-fanout~10~-fanout_scheme~10"},{"dataset":"tahoe","n_sub":"200000","args":"--graph-check --config paper --config f10:-fanout~10~-fanout_scheme~10"}]')
+          || fromJSON(format('[{{"dataset":"{0}","n_sub":"{1}","args":"{2}"}}]', inputs.dataset, inputs.n_sub, inputs.args)) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner CPU
+        run: |
+          nproc; free -g; swapon --show || true
+          grep -m1 -o 'model name.*' /proc/cpuinfo || true
+          echo "avx2: $(grep -c avx2 /proc/cpuinfo || true)  avx512f: $(grep -c avx512f /proc/cpuinfo || true)"
+
+      - name: Build official PiPNN
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev pkg-config cmake
+          # Ubuntu's libhwy (1.0.x) lacks hwy::VQPartialSort / VQSelect, which the
+          # official code uses; its own CMake build pulls highway master. Build a
+          # pinned release instead.
+          git clone -q --depth 1 --branch 1.4.0 https://github.com/google/highway.git /tmp/hwy-src
+          cmake -S /tmp/hwy-src -B /tmp/hwy-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/tmp/hwy -DHWY_ENABLE_TESTS=OFF -DHWY_ENABLE_EXAMPLES=OFF \
+            -DBUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF > /dev/null
+          cmake --build /tmp/hwy-build -j"$(nproc)" > /dev/null
+          cmake --install /tmp/hwy-build > /dev/null
+          # Ubuntu's libabsl (20220623) ships with Mutex deadlock detection on;
+          # profiling showed ~46% of build time in absl::GraphCycles. The
+          # official CMake build compiles abseil 20250512.0 itself in release
+          # mode, so do the same.
+          git clone -q --depth 1 --branch 20250512.0 https://github.com/abseil/abseil-cpp.git /tmp/absl-src
+          cmake -S /tmp/absl-src -B /tmp/absl-build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/tmp/absl -DCMAKE_CXX_STANDARD=17 -DABSL_PROPAGATE_CXX_STD=ON \
+            -DABSL_BUILD_TESTING=OFF -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON > /dev/null
+          cmake --build /tmp/absl-build -j"$(nproc)" > /dev/null
+          cmake --install /tmp/absl-build > /dev/null
+          export PKG_CONFIG_PATH=/tmp/hwy/lib/pkgconfig:/tmp/hwy/lib64/pkgconfig:/tmp/absl/lib/pkgconfig:/tmp/absl/lib64/pkgconfig
+          git clone -q https://github.com/ParAlg/PiPNN.git /tmp/official
+          cd /tmp/official
+          git checkout -q "$OFFICIAL_SHA"
+          git submodule update --init parlaylib
+          cd algorithms/PipNN
+          # shellcheck disable=SC2046  # pkg-config output must word-split into flags
+          # Flags follow the repo's CMake build: C++17, -O3 -march=native
+          # -ffast-math, ParlayLib's default scheduler, float data + Euclidean.
+          g++ -g -fno-omit-frame-pointer -O3 -march=native -ffast-math -mcx16 -std=c++17 -DNDEBUG -DSTATS -pthread \
+            -DUSE_DATATYPE_FLOAT_T -DUSE_DISTANCE_EUCLIDEAN \
+            -I ../bench -I ../../parlaylib/include -I /usr/include/eigen3 -I /tmp/hwy/include -I /tmp/absl/include \
+            -include neighbors.h ../bench/neighborsTime.C \
+            -o /tmp/neighbors-pipnn \
+            $(pkg-config --static --libs absl_synchronization absl_flat_hash_set absl_hash libhwy-contrib libhwy) -ldl
+          if ldd /tmp/neighbors-pipnn | grep -q absl; then echo "::error::linked a shared (system) abseil"; exit 1; fi
+          /tmp/neighbors-pipnn 2>&1 | head -3 || true
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache dataset
+        uses: actions/cache@v4
+        with:
+          path: bench/data/*.hdf5
+          key: ann-data-sift
+
+      - name: Build this repo's extension
+        run: |
+          python -m venv .venv
+          . .venv/bin/activate
+          python -m pip install -q --upgrade pip maturin
+          pip install -q numpy scipy scikit-learn matplotlib h5py
+          maturin develop --release
+
+      - name: Build this repo at BASELINE_SHA (before)
+        run: |
+          git fetch -q --depth 1 origin "$BASELINE_SHA"
+          git worktree add -q /tmp/baseline FETCH_HEAD
+          python -m venv .venv-base
+          . .venv-base/bin/activate
+          python -m pip install -q --upgrade pip maturin
+          pip install -q numpy scipy scikit-learn matplotlib h5py
+          cd /tmp/baseline && maturin develop --release
+
+      # Real cells: public Tahoe-100M (Hugging Face) -> scanpy-style PCA(50).
+      - name: Cache Tahoe embedding
+        if: matrix.dataset == 'tahoe'
+        uses: actions/cache@v4
+        with:
+          path: bench/tahoe_cache/X_pca_*.npy
+          key: tahoe-pca-${{ matrix.n_sub }}
+
+      - name: Prepare Tahoe embedding
+        if: matrix.dataset == 'tahoe'
+        run: |
+          . .venv/bin/activate
+          pip install -q huggingface_hub pyarrow
+          python -u bench/tahoe_prep.py --n "${{ matrix.n_sub }}" --fit-cells "${{ matrix.n_sub }}"
+          rm -rf bench/tahoe_cache/data  # raw shards are no longer needed
+
+      - name: Install perf
+        if: contains(matrix.args, '--profile')
+        run: |
+          sudo apt-get install -y -qq "linux-tools-$(uname -r)" linux-tools-common \
+            || sudo apt-get install -y -qq linux-tools-azure linux-tools-common || true
+          sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 || true
+          perf --version || echo "::warning::perf unavailable; profile will be skipped"
+
+      - name: Cross-check
+        run: |
+          . .venv/bin/activate
+          # Matrix args use '~' for spaces inside a --config value.
+          ARGS=()
+          for a in ${{ matrix.args }}; do ARGS+=("${a//\~/ }"); done
+          printf '  arg: %s\n' "${ARGS[@]}"
+          # The older build first (its arms are folded into the main run's summary).
+          .venv-base/bin/python -u bench/bench_official_pipnn.py --skip-official --tag before \
+            --dataset "${{ matrix.dataset }}" --n-sub "${{ matrix.n_sub }}"
+          python -u bench/bench_official_pipnn.py --official /tmp/neighbors-pipnn \
+            --dataset "${{ matrix.dataset }}" --n-sub "${{ matrix.n_sub }}" "${ARGS[@]}"
+
+      - name: Profile report
+        if: always() && hashFiles('bench/perf.data') != ''
+        run: |
+          perf report -i bench/perf.data --stdio --no-children -g none --sort dso,symbol \
+            --percent-limit 0.5 2>/dev/null | grep -v '^#' | grep -v '^$' | cut -c1-200 | head -40 | tee bench/official_pipnn_perf.txt
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-pipnn-${{ matrix.dataset }}
+          if-no-files-found: warn
+          path: |
+            bench/official_pipnn_${{ matrix.dataset }}.json
+            bench/official_pipnn_${{ matrix.dataset }}_before.json
+            bench/official_pipnn_${{ matrix.dataset }}.png
+            bench/official_pipnn_${{ matrix.dataset }}*.log
+            bench/official_pipnn_perf.txt

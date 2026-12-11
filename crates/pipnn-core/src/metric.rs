@@ -82,6 +82,52 @@ pub fn sq_l2(a: &[f32], b: &[f32]) -> f32 {
     acc
 }
 
+/// [`sq_l2`] with 256-bit AVX registers, for x86-64 builds that don't enable
+/// AVX at compile time (the portable wheels). There `wide::f32x8` is two SSE
+/// halves; this does the same per-lane `sub`, `mul`, `add` (no FMA) with the
+/// same two accumulators, and reduces in the same order (each half summed left
+/// to right, then the halves added), so the result is bit-identical to
+/// [`sq_l2`] — only faster.
+///
+/// # Safety
+/// The CPU must support AVX.
+#[cfg(all(target_arch = "x86_64", not(target_feature = "avx")))]
+#[target_feature(enable = "avx")]
+#[inline]
+pub unsafe fn sq_l2_avx(a: &[f32], b: &[f32]) -> f32 {
+    use core::arch::x86_64::*;
+    debug_assert_eq!(a.len(), b.len());
+    let n = a.len().min(b.len());
+    let (pa, pb) = (a.as_ptr(), b.as_ptr());
+    let mut acc0 = _mm256_setzero_ps();
+    let mut acc1 = _mm256_setzero_ps();
+    let mut i = 0;
+    while i + 16 <= n {
+        let da = _mm256_sub_ps(_mm256_loadu_ps(pa.add(i)), _mm256_loadu_ps(pb.add(i)));
+        let db = _mm256_sub_ps(
+            _mm256_loadu_ps(pa.add(i + 8)),
+            _mm256_loadu_ps(pb.add(i + 8)),
+        );
+        acc0 = _mm256_add_ps(acc0, _mm256_mul_ps(da, da));
+        acc1 = _mm256_add_ps(acc1, _mm256_mul_ps(db, db));
+        i += 16;
+    }
+    while i + 8 <= n {
+        let d = _mm256_sub_ps(_mm256_loadu_ps(pa.add(i)), _mm256_loadu_ps(pb.add(i)));
+        acc0 = _mm256_add_ps(acc0, _mm256_mul_ps(d, d));
+        i += 8;
+    }
+    let mut l = [0.0f32; 8];
+    _mm256_storeu_ps(l.as_mut_ptr(), _mm256_add_ps(acc0, acc1));
+    let mut acc = (((l[0] + l[1]) + l[2]) + l[3]) + (((l[4] + l[5]) + l[6]) + l[7]);
+    while i < n {
+        let diff = *pa.add(i) - *pb.add(i);
+        acc += diff * diff;
+        i += 1;
+    }
+    acc
+}
+
 /// L2-normalize a vector in place (no-op for the zero vector).
 pub fn normalize_in_place(v: &mut [f32]) {
     let mut norm = 0.0f32;
@@ -93,6 +139,34 @@ pub fn normalize_in_place(v: &mut [f32]) {
         let inv = 1.0 / norm;
         for x in v.iter_mut() {
             *x *= inv;
+        }
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64", not(target_feature = "avx")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn avx_kernel_is_bit_identical() {
+        if !std::arch::is_x86_feature_detected!("avx") {
+            return;
+        }
+        let mut s = 12345u64;
+        let mut next = || {
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            ((s >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 300.0
+        };
+        for d in 0..300 {
+            for _ in 0..20 {
+                let a: Vec<f32> = (0..d).map(|_| next()).collect();
+                let b: Vec<f32> = (0..d).map(|_| next()).collect();
+                let want = sq_l2(&a, &b);
+                let got = unsafe { sq_l2_avx(&a, &b) };
+                assert_eq!(got.to_bits(), want.to_bits(), "d={d}");
+            }
         }
     }
 }
